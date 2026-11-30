@@ -4,8 +4,13 @@ import axiosApi from "./axios";
 
 //扱えるデータの制限
 type Json = Record<string, unknown>;
-type Method = "GET" | "POST"; //Deleteだったらエラー
-type Body = SignupInput | LoginInput;
+type Method = "GET" | "POST" | "PATCH" | "DELETE"; //Deleteだったらエラー
+type Body =
+  | SignupInput
+  | LoginInput
+  | { name: string; create_key: string }
+  | { name: string; version: string }
+  | { version: string };
 type Session = { access: string; expiresAt: number; user: User }; //API認証に使用するAccess TokenとAccess Tokenの有効期限とログイン中のユーザー情報
 
 //APIエラーを共通に
@@ -177,9 +182,9 @@ async function csrf(): Promise<string> {
 //アプリの情報を取得
 export async function getConfig(): Promise<Config> {
   const v = object(await http("/config", "GET"));
-  if (v.stage !== 1 || typeof v.min_password !== "number")
+  if (v.stage !== 3 || typeof v.min_password !== "number")
     throw new ApiError(503, "UNAVAILABLE", "構成を確認できません");
-  return { stage: 1, min_password: v.min_password };
+  return { stage: 3, min_password: v.min_password };
 }
 
 //会員登録
@@ -263,4 +268,20 @@ export async function logoutAll(): Promise<void> {
     await http("/logout", "POST", undefined, session.access, token);
     clear(true);
   });
+}
+
+//認証済みのプロジェクトAPIを呼ぶ。
+export async function projectHttp(
+  path: string,
+  method: Method,
+  body?: Body,
+): Promise<unknown> {
+  const session = state.session;
+  if (!session) {
+    throw new ApiError(401, "AUTH_REQUIRED", "ログインが必要です");
+  }
+
+  //csrfの確認
+  const token = method === "GET" ? "" : await csrf();
+  return http(path, method, body, session.access, token);
 }
