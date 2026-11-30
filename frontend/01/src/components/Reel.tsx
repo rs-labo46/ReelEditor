@@ -5,6 +5,7 @@ import Account from "./Account";
 import Auth from "./Auth";
 import { Editor } from "../editor/Editor";
 import useLocalEdit from "../hooks/useLocalEdit";
+import Projects from "./Projects";
 
 export default function Reel() {
   const auth = useAuth();
@@ -104,8 +105,9 @@ export default function Reel() {
               blocked={editing.busy || blocked}
             />
             <p className="editor-footnote block text-[color:var(--muted)] text-[12px] mt-[14px] mx-[2px] mb-0">
-              未保存の編集はタブを閉じると消えます。ログイン画面への移動では保持されます。ゲストの元動画はサーバーへ送信されません。
+              このタブで編集した内容は未保存です。ログイン画面を行き来しても保持されますが、再読み込みすると失われます。
             </p>
+            {user && <Projects />}
           </>
         )}
       </div>

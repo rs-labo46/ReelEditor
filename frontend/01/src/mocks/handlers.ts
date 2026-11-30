@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw/http";
 import { mockStage } from "./state";
 import { authHandlers } from "./auth";
-
+import { projectHandlers } from "./projects";
 //MSWが処理するAPIの一覧
 export const handlers = [
   //GET /api/config アプリの設定情報を取得するAPI
@@ -36,6 +36,7 @@ export const handlers = [
   //GET  /api/me
   //POST /api/logout
   ...authHandlers,
+  ...projectHandlers,
 
   //未定義のAPIを拒否
 

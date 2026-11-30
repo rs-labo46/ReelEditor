@@ -23,6 +23,6 @@ export type LoginInput = {
 };
 
 export type Config = {
-  stage: 1;
+  stage: 3;
   min_password: number;
 };
