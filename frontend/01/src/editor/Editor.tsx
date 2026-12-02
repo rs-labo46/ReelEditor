@@ -5,7 +5,6 @@ import {
   removeLocalSource,
   seconds,
   setCrop,
-  splitClip,
   totalUs,
   toUs,
   trimClip,
@@ -16,29 +15,32 @@ import { Preview } from "./Preview";
 import { displaySeconds } from "./display.ts";
 import { Timeline } from "./Timeline.tsx";
 
-// 編集処理を受け取り、検証済みの編集状態をZustandへ反映する関数
+//編集処理を受け取り、検証済みの編集状態をZustandへ反映する関数
 type Apply = (fn: (s: EditState) => EditState) => void;
 
-// 選択中の場面の切り出し・分割・縦画面位置調整をまとめる
+//タイムラインから呼び出せる編集設定の種類
+type EditTool = "trim" | "crop";
+
+//切り出しと縦画面位置調整を、選択した操作のときだけ表示する
 function Fields({
+  mode,
   clip,
   source,
   apply,
   blocked,
+  onClose,
 }: {
+  mode: EditTool;
   clip: Clip;
   source: LocalSource;
   apply: Apply;
   blocked: boolean;
+  onClose: () => void;
 }) {
-  // 元動画の正確な切り出し時刻をフォームで編集する
+  //秒数入力はプレビュー表示用の丸め値ではなく、元の精度を保持する
   const [start, setStart] = useState(seconds(clip.startUs));
   const [end, setEnd] = useState(seconds(clip.endUs));
-  const [split, setSplit] = useState(
-    seconds(Math.round((clip.startUs + clip.endUs) / 2)),
-  );
   const info = source.info;
-  // 表示位置を変更できる方向を判定する
   const rect = cropRect(
     info.width,
     info.height,
@@ -49,34 +51,49 @@ function Fields({
   );
 
   return (
-    <div className="min-w-0 md:grid md:grid-cols-3 md:gap-5 xl:block">
-      <section
-        className="border-b border-[#303030] py-[14px] last:border-0 md:py-[18px] md:last:border-b xl:border-b"
-        aria-labelledby="ig-trim-heading"
-      >
-        <div className="flex items-center justify-between gap-[10px]">
-          <h3 className="m-0! text-[13px]! font-bold!" id="ig-trim-heading">
-            切り出し
+    <section
+      className="order-4 min-w-0 rounded-xl border border-[#303030] bg-[#141414] p-4 md:col-span-2 md:p-5"
+      aria-label={mode === "trim" ? "切り出し設定" : "画面位置設定"}
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="m-0! text-base! font-bold!">
+            {mode === "trim" ? "切り出し" : "縦画面に合わせる"}
           </h3>
-          <small className="whitespace-nowrap text-[11px]! font-bold text-[#a8a8a8]!">
-            元動画 {displaySeconds(info.durationUs)}秒
-          </small>
+          <p
+            className="mt-1! mb-0! truncate text-xs! text-[#aaa]!"
+            title={source.file.name}
+          >
+            {source.file.name}
+          </p>
         </div>
-        <p className="mt-[5px]! mb-[11px]! text-[11px]! leading-[1.6]! text-[#999]!">
-          残したい区間の開始・終了を指定します。
-        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="設定を閉じる"
+          className="min-h-11 min-w-11 rounded-lg! border! border-[#444]! bg-[#292929]! text-lg! text-white! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6]"
+        >
+          ×
+        </button>
+      </div>
+
+      {mode === "trim" ? (
         <form
-          className="grid gap-[10px]"
+          className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             apply((state) => trimClip(state, clip.id, toUs(start), toUs(end)));
           }}
         >
-          <div className="grid grid-cols-2 gap-[9px]">
-            <label className="relative grid! min-w-0 gap-[6px] text-[11px]! text-[#c4c4c4]!">
+          <p className="m-0! text-xs! text-[#aaa]!">
+            元動画 {displaySeconds(info.durationUs)}
+            秒。残したい開始と終了を指定。
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="grid min-w-0 gap-2 text-xs! text-[#ccc]!">
               開始（秒）
               <input
-                className="w-full! min-w-0! rounded-[9px]! border! border-[#414141]! bg-[#222]! p-[10px]! text-base! text-white! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6]"
+                className="w-full! min-w-0! rounded-lg! border! border-[#414141]! bg-[#222]! p-3! text-base! text-white!"
                 value={start}
                 onChange={(event) => setStart(event.target.value)}
                 inputMode="decimal"
@@ -84,10 +101,10 @@ function Fields({
                 required
               />
             </label>
-            <label className="relative grid! min-w-0 gap-[6px] text-[11px]! text-[#c4c4c4]!">
+            <label className="grid min-w-0 gap-2 text-xs! text-[#ccc]!">
               終了（秒）
               <input
-                className="w-full! min-w-0! rounded-[9px]! border! border-[#414141]! bg-[#222]! p-[10px]! text-base! text-white! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6]"
+                className="w-full! min-w-0! rounded-lg! border! border-[#414141]! bg-[#222]! p-3! text-base! text-white!"
                 value={end}
                 onChange={(event) => setEnd(event.target.value)}
                 inputMode="decimal"
@@ -97,37 +114,24 @@ function Fields({
             </label>
           </div>
           <button
-            className="min-h-[44px] w-full! rounded-[11px]! border-0! bg-[#0095f6]! px-[10px]! py-2! text-xs! font-extrabold! text-white! hover:enabled:bg-[#168eec]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
+            className="min-h-11 rounded-lg! border-0! bg-[#0095f6]! text-sm! font-bold! text-white! disabled:opacity-40!"
             type="submit"
             disabled={blocked}
           >
             切り出しを適用
           </button>
         </form>
-      </section>
-      <section
-        className="border-b border-[#303030] py-[14px] last:border-0 md:py-[18px] md:last:border-b xl:border-b"
-        aria-labelledby="ig-crop-heading"
-      >
-        <div className="flex items-center justify-between gap-[10px]">
-          <h3 className="m-0! text-[13px]! font-bold!" id="ig-crop-heading">
-            縦画面に合わせる
-          </h3>
-          <small className="whitespace-nowrap text-[11px]! font-bold text-[#a8a8a8]!">
-            9:16
-          </small>
-        </div>
-        <p className="mt-[5px]! mb-[11px]! text-[11px]! leading-[1.6]! text-[#999]!">
-          プレビューで見える範囲を調整します。
-        </p>
-        <div className="grid gap-[14px]">
-          <label className="relative grid! min-w-0 gap-[6px] text-[11px]! text-[#c4c4c4]!">
-            左右の位置{" "}
-            <span className="absolute top-0 right-0 text-[#aaa]">
-              {Math.round(clip.cropX / 100)}%
+      ) : (
+        <div className="grid gap-5">
+          <p className="m-0! text-xs! text-[#aaa]!">
+            縦9:16のプレビューに表示する位置を調整します。
+          </p>
+          <label className="grid gap-2 text-xs! text-[#ccc]!">
+            <span className="flex justify-between">
+              左右の位置 <span>{Math.round(clip.cropX / 100)}%</span>
             </span>
             <input
-              className="mt-[5px] w-full! accent-[#0095f6]!"
+              className="w-full! accent-[#0095f6]!"
               type="range"
               min="0"
               max="10000"
@@ -146,13 +150,12 @@ function Fields({
               }
             />
           </label>
-          <label className="relative grid! min-w-0 gap-[6px] text-[11px]! text-[#c4c4c4]!">
-            上下の位置{" "}
-            <span className="absolute top-0 right-0 text-[#aaa]">
-              {Math.round(clip.cropY / 100)}%
+          <label className="grid gap-2 text-xs! text-[#ccc]!">
+            <span className="flex justify-between">
+              上下の位置 <span>{Math.round(clip.cropY / 100)}%</span>
             </span>
             <input
-              className="mt-[5px] w-full! accent-[#0095f6]!"
+              className="w-full! accent-[#0095f6]!"
               type="range"
               min="0"
               max="10000"
@@ -171,59 +174,18 @@ function Fields({
               }
             />
           </label>
+          {rect.scale > 1 && (
+            <p className="m-0! text-xs! text-[#aaa]!">
+              素材を拡大するため、画質が低下する場合があります。
+            </p>
+          )}
         </div>
-        {rect.scale > 1 && (
-          <small className="mt-[9px] block text-[11px]! text-[#aaa]!">
-            拡大するため、画質が低下する場合があります。
-          </small>
-        )}
-      </section>
-      <section
-        className="border-b border-[#303030] py-[14px] last:border-0 md:py-[18px] md:last:border-b xl:border-b"
-        aria-labelledby="ig-split-heading"
-      >
-        <div className="flex items-center justify-between gap-[10px]">
-          <h3 className="m-0! text-[13px]! font-bold!" id="ig-split-heading">
-            時間を指定して分割
-          </h3>
-        </div>
-        <p className="mt-[5px]! mb-[11px]! text-[11px]! leading-[1.6]! text-[#999]!">
-          タイムライン上の分割ボタンからも操作できます。
-        </p>
-        <form
-          className="grid gap-[10px]"
-          onSubmit={(event) => {
-            event.preventDefault();
-            apply((state) =>
-              splitClip(state, clip.id, toUs(split), crypto.randomUUID()),
-            );
-          }}
-        >
-          <label className="relative grid! min-w-0 gap-[6px] text-[11px]! text-[#c4c4c4]!">
-            分割位置（秒）
-            <input
-              className="w-full! min-w-0! rounded-[9px]! border! border-[#414141]! bg-[#222]! p-[10px]! text-base! text-white! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6]"
-              value={split}
-              onChange={(event) => setSplit(event.target.value)}
-              inputMode="decimal"
-              disabled={blocked}
-              required
-            />
-          </label>
-          <button
-            className="min-h-[44px] w-full! rounded-[11px]! border! border-[#444]! bg-[#303030]! px-[10px]! py-2! text-xs! text-white! hover:enabled:bg-[#414141]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
-            type="submit"
-            disabled={blocked}
-          >
-            この位置で分割
-          </button>
-        </form>
-      </section>
-    </div>
+      )}
+    </section>
   );
 }
 
-// 端末内の素材・9:16プレビュー・タイムライン・編集設定をまとめて表示する
+//端末内の素材・9:16プレビュー・タイムライン・編集設定をまとめて表示する
 export function Editor({
   edit,
   apply,
@@ -235,8 +197,10 @@ export function Editor({
   files: (files: File[]) => void;
   blocked: boolean;
 }) {
-  // タイムラインで選択したクリップのIDを保持する
+  //タイムラインで選択したクリップのIDを保持する
   const [chosen, setChosen] = useState<string | null>(null);
+  //固定パネルの代わりに、必要な編集ツールだけ開く
+  const [tool, setTool] = useState<EditTool | null>(null);
   const selected = edit.clips.some((clip) => clip.id === chosen)
     ? chosen
     : (edit.clips[0]?.id ?? null);
@@ -246,7 +210,7 @@ export function Editor({
   );
   const total = totalUs(edit.clips);
 
-  // シーク操作のたびにrequestIdを増やしてPreviewへ反映する
+  //シーク操作のたびにrequestIdを増やしてPreviewへ反映する
   const [seekTo, setSeekTo] = useState({ positionUs: 0, requestId: 0 });
   const [playheadUs, setPlayheadUs] = useState(0);
   const seekPreview = (positionUs: number) => {
@@ -254,6 +218,7 @@ export function Editor({
     setSeekTo((prev) => ({ positionUs, requestId: prev.requestId + 1 }));
   };
   const chooseClip = (clipId: string, positionUs: number) => {
+    setTool(null);
     setChosen(clipId);
     seekPreview(positionUs);
   };
@@ -283,7 +248,7 @@ export function Editor({
         </span>
       </header>
 
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-[10px] md:grid-cols-[minmax(190px,.85fr)_minmax(0,1.15fr)] md:gap-[14px] xl:grid-cols-[minmax(205px,245px)_minmax(0,1fr)_minmax(245px,300px)]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-[10px] md:grid-cols-[minmax(190px,.65fr)_minmax(0,1.35fr)] md:gap-[14px] xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
         {/* 素材はユーザーの端末内に保持し、ゲストではBackendへ送らない */}
         <aside
           className="order-3 min-w-0 rounded-xl border border-[#303030] bg-[#141414] p-[14px] md:order-1 md:min-h-0 md:rounded-2xl md:p-4 xl:min-h-[340px]"
@@ -418,62 +383,24 @@ export function Editor({
           apply={apply}
           onSelect={chooseClip}
           onSeek={seekPreview}
+          onOpenTool={(next) =>
+            setTool((previous) => (previous === next ? null : next))
+          }
+          openTool={tool}
         />
 
-        {/* 選択中の場面のみ調整できる設定パネル */}
-        <aside
-          className="order-4 min-w-0 rounded-xl border border-[#303030] bg-[#141414] p-[14px] md:col-span-2 md:rounded-2xl md:p-4 xl:order-3 xl:col-span-1 xl:min-h-[340px]"
-          aria-label="選択中の場面の編集設定"
-        >
-          <div className="flex items-center justify-between gap-[10px]">
-            <h3 className="m-0! text-base! font-extrabold!">クリップ編集</h3>
-            <span className="shrink-0 whitespace-nowrap text-[11px] font-bold text-[#a8a8a8]">
-              {current
-                ? `${edit.clips.findIndex((clip) => clip.id === current.id) + 1} / ${edit.clips.length}`
-                : "未選択"}
-            </span>
-          </div>
-          {current && currentSource ? (
-            <>
-              <div className="mt-[15px] flex items-center gap-[10px] rounded-xl bg-[#232323] px-[10px] py-[11px]">
-                <span
-                  className="w-8 shrink-0 text-center text-xl text-white"
-                  aria-hidden="true"
-                >
-                  ▣
-                </span>
-                <div className="grid min-w-0 gap-[3px]">
-                  <strong className="text-xs font-bold">
-                    選択中のクリップ
-                  </strong>
-                  <small className="overflow-hidden text-ellipsis whitespace-nowrap text-[11px]! text-[#aaa]!">
-                    {currentSource.file.name}
-                  </small>
-                </div>
-              </div>
-              <Fields
-                key={`${current.id}/${current.startUs}/${current.endUs}`}
-                clip={current}
-                source={currentSource}
-                apply={apply}
-                blocked={blocked}
-              />
-            </>
-          ) : (
-            <div className="grid min-h-[260px] justify-items-center content-center gap-[9px] p-[14px] text-center">
-              <span
-                className="grid size-[46px] place-items-center rounded-full border border-[#414141] text-[21px] text-[#ccc]"
-                aria-hidden="true"
-              >
-                ▣
-              </span>
-              <strong className="text-sm font-bold">クリップを選択</strong>
-              <p className="text-xs! leading-[1.7]! text-[#999]!">
-                動画を追加し、タイムラインの場面を選ぶと編集できます。
-              </p>
-            </div>
-          )}
-        </aside>
+        {/* 選択時だけ編集フォームを表示し、普段は画面を広く使う */}
+        {tool !== null && current && currentSource && (
+          <Fields
+            key={`${current.id}/${current.startUs}/${current.endUs}/${tool}`}
+            mode={tool}
+            clip={current}
+            source={currentSource}
+            apply={apply}
+            blocked={blocked}
+            onClose={() => setTool(null)}
+          />
+        )}
       </div>
     </section>
   );
