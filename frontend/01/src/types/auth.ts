@@ -23,6 +23,9 @@ export type LoginInput = {
 };
 
 export type Config = {
-  stage: 3;
+  stage: number;
   min_password: number;
+  storage_origin: string;
+  saves: boolean;
+  reads: boolean;
 };

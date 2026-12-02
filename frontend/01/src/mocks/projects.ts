@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw/http";
-import { mock, projectView, type MockProject } from "./state";
+import { mock, mockStage, projectView, type MockProject } from "./state";
 import { failure, input } from "./errors";
 
 //プロジェクトAPIモック。テスト用メモリデータ
@@ -7,19 +7,22 @@ const owners = new Map<string, string>();
 const createRequests = new Map<string, { projectId: string; name: string }>();
 const MAX_PROJECTS = 2;
 
-function userId(request: Request): string | null {
+export function userId(request: Request): string | null {
   if (!mock.active || mock.deleting || !mock.user) return null;
   if (request.headers.get("authorization") !== `Bearer ${mock.access}`)
     return null;
   return mock.user.id;
 }
-function csrfOK(request: Request): boolean {
+export function csrfOK(request: Request): boolean {
   return request.headers.get("x-csrf-token") === mock.csrf;
 }
 function listFor(id: string): MockProject[] {
   return [...mock.projects.values()].filter((p) => owners.get(p.id) === id);
 }
-function projectFor(id: string, projectId: string): MockProject | undefined {
+export function projectFor(
+  id: string,
+  projectId: string,
+): MockProject | undefined {
   if (owners.get(projectId) !== id) return undefined;
   return mock.projects.get(projectId);
 }
@@ -149,9 +152,21 @@ export const projectHandlers = [
     }
 
     //素材数とクリップ数を最新の状態から計算して返す
-    return HttpResponse.json({
-      project: projectView(project),
-    });
+    return HttpResponse.json(
+      mockStage() >= 4
+        ? {
+            project: projectView(project),
+            sources: [...mock.sources.values()]
+              .filter((s) => s.projectID === projectId && !s.delete_pending)
+              .map(({ bytes: _bytes, projectID: _projectID, ...rest }) => {
+                void _bytes;
+                void _projectID;
+                return rest;
+              }),
+            clips: mock.clips.get(projectId) ?? [],
+          }
+        : { project: projectView(project) },
+    );
   }),
 
   //空のプロジェクトを削除するAPI
@@ -175,12 +190,12 @@ export const projectHandlers = [
     if (!project) {
       return failure(404, "NOT_FOUND", "プロジェクトが見つかりません");
     }
-    //リクエストBodyの版番号を検証する
+    //リクエストBodyの番号を検証する
     const body = input(await request.json().catch(() => null));
     if (typeof body?.version !== "string") {
-      return failure(400, "INVALID_INPUT", "版番号が不正です");
+      return failure(400, "INVALID_INPUT", "番号が不正です");
     }
-    //古い版番号による削除を防止する
+    //古い番号による削除を防止する
     if (body.version !== project.version) {
       return failure(409, "VERSION_CONFLICT", "他の操作で更新されています");
     }

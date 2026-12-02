@@ -6,19 +6,26 @@ import Auth from "./Auth";
 import { Editor } from "../editor/Editor";
 import useLocalEdit from "../hooks/useLocalEdit";
 import Projects from "./Projects";
+import Save from "./Save";
+import { useSaveEdit } from "../hooks/useSaveEdit";
 
 export default function Reel() {
   const auth = useAuth();
   const editing = useLocalEdit();
+  const saving = useSaveEdit();
   const user = useStore((s) => s.user);
   const navigate = useNavigate();
   const path = useLocation().pathname;
   const signup = path === "/signup";
   const login = path === "/login";
   const blocked = auth.busy || auth.checking;
+  const saved =
+    saving.active !== null &&
+    editing.edit.savedRevision !== null &&
+    editing.edit.savedRevision === editing.edit.revision;
   return (
     <main className="app-shell">
-      <Account busy={blocked} logout={auth.logout} />
+      <Account busy={blocked || saving.busy} logout={auth.logout} />
       <div className="app-content max-w-[1580px] pt-[28px] px-[clamp(14px,3vw,44px)] pb-[60px] my-0 mx-auto">
         <div
           role="status"
@@ -78,7 +85,11 @@ export default function Reel() {
                 <h1>新しい動画</h1>
               </div>
               <span className="badge badge-neutral">
-                {user ? "ログイン中・未保存" : "ゲスト・未保存"}
+                {user
+                  ? saved
+                    ? "ログイン中・保存済み"
+                    : "ログイン中・未保存"
+                  : "ゲスト・未保存"}
               </span>
             </div>
             {editing.error && (
@@ -102,12 +113,33 @@ export default function Reel() {
               edit={editing.edit}
               apply={editing.apply}
               files={editing.addFiles}
-              blocked={editing.busy || blocked}
+              blocked={editing.busy || saving.busy || blocked}
             />
             <p className="editor-footnote block text-[color:var(--muted)] text-[12px] mt-[14px] mx-[2px] mb-0">
-              このタブで編集した内容は未保存です。ログイン画面を行き来しても保持されますが、再読み込みすると失われます。
+              {user
+                ? saved
+                  ? "このプロジェクトの編集内容は保存済みです。"
+                  : "保存するにはプロジェクトを開き、「保存する」を押してください。"
+                : "ゲストの編集は未保存です。ログイン画面を行き来しても保持されますが、再読み込みすると失われます。"}
             </p>
-            {user && <Projects />}
+            {user && (
+              <>
+                <Save save={saving} blocked={blocked || editing.busy} />
+                <Projects
+                  onOpen={(id) => {
+                    if (
+                      editing.edit.sources.length > 0 &&
+                      editing.edit.revision !== editing.edit.savedRevision &&
+                      !window.confirm(
+                        "未保存の編集を破棄してプロジェクトを開きますか？",
+                      )
+                    )
+                      return;
+                    void saving.open(id);
+                  }}
+                />
+              </>
+            )}
           </>
         )}
       </div>

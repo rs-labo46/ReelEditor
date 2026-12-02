@@ -4,13 +4,24 @@ import axiosApi from "./axios";
 
 //扱えるデータの制限
 type Json = Record<string, unknown>;
-type Method = "GET" | "POST" | "PATCH" | "DELETE"; //Deleteだったらエラー
+type Method = "GET" | "POST" | "PATCH" | "DELETE" | "PUT"; //Deleteだったらエラー
 type Body =
   | SignupInput
   | LoginInput
   | { name: string; create_key: string }
   | { name: string; version: string }
-  | { version: string };
+  | { version: string }
+  | { request_key: string; original_name: string }
+  | {
+      version: string;
+      clips: {
+        source_id: string;
+        start_us: number;
+        end_us: number;
+        crop_x: number;
+        crop_y: number;
+      }[];
+    };
 type Session = { access: string; expiresAt: number; user: User }; //API認証に使用するAccess TokenとAccess Tokenの有効期限とログイン中のユーザー情報
 
 //APIエラーを共通に
@@ -105,7 +116,7 @@ function accept(raw: unknown, epoch: number): User {
   if (epoch !== state.epoch)
     throw new ApiError(409, "SESSION_CHANGED", "ログイン状態が変更されました");
 
-  // 認証結果を検証
+  //認証結果を検証
   state.session = { access, expiresAt: Date.now() + 900_000, user: u };
   useStore.getState().setUser(u);
   return u;
@@ -131,6 +142,7 @@ async function http(
   body?: Body,
   access = "",
   csrf = "",
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body) headers["Content-Type"] = "application/json";
@@ -143,6 +155,7 @@ async function http(
       method,
       data: body,
       headers,
+      signal,
     });
   } catch {
     throw new ApiError(503, "UNAVAILABLE", "APIへ接続できませんでした");
@@ -182,9 +195,22 @@ async function csrf(): Promise<string> {
 //アプリの情報を取得
 export async function getConfig(): Promise<Config> {
   const v = object(await http("/config", "GET"));
-  if (v.stage !== 3 || typeof v.min_password !== "number")
+  if (
+    typeof v.stage !== "number" ||
+    v.stage < 3 ||
+    v.stage > 6 ||
+    !Number.isInteger(v.stage) ||
+    typeof v.min_password !== "number"
+  )
     throw new ApiError(503, "UNAVAILABLE", "構成を確認できません");
-  return { stage: 3, min_password: v.min_password };
+  return {
+    stage: v.stage,
+    min_password: v.min_password,
+    storage_origin:
+      typeof v.storage_origin === "string" ? v.storage_origin : "",
+    saves: v.saves === true,
+    reads: v.reads === true,
+  };
 }
 
 //会員登録
@@ -213,15 +239,15 @@ export async function login(input: LoginInput): Promise<User> {
   });
 }
 
-// 同時に起動したログイン復元処理では、同じPromiseを共有する。
-// navigator.locks単独では重複通信を防げない。
+//同時に起動したログイン復元処理では、同じPromiseを共有する。
+//navigator.locks単独では重複通信を防げない。
 let restoreInFlight: Promise<User | null> | null = null;
 
-// ログイン状態を復元する。Access TokenはZustandや永続ストレージへ保存しない。
+//ログイン状態を復元する。Access TokenはZustandや永続ストレージへ保存しない。
 export function restore(): Promise<User | null> {
   setupChannel();
 
-  // すでに有効なセッションを復元済みなら再発行を要求しない。
+  //すでに有効なセッションを復元済みなら再発行を要求しない。
   if (state.session && state.session.expiresAt > Date.now() + 30_000) {
     return Promise.resolve(state.session.user);
   }
@@ -275,6 +301,7 @@ export async function projectHttp(
   path: string,
   method: Method,
   body?: Body,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const session = state.session;
   if (!session) {
@@ -283,5 +310,5 @@ export async function projectHttp(
 
   //csrfの確認
   const token = method === "GET" ? "" : await csrf();
-  return http(path, method, body, session.access, token);
+  return http(path, method, body, session.access, token, signal);
 }
