@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   MAX_US,
   MIN_US,
@@ -11,7 +15,7 @@ import {
 import type { Clip, EditState, LocalSource } from "./types";
 import { displaySeconds } from "./display";
 
-// 1秒を96pxとして表示し、時間目盛りとクリップ幅を一致させる
+//1秒を96pxとして表示し、時間目盛りとクリップ幅を一致させる
 const PX_PER_SECOND = 96;
 const FRAME_COUNT = 7;
 
@@ -25,9 +29,22 @@ type TimelineProps = {
   apply: Apply;
   onSelect: (clipId: string, positionUs: number) => void;
   onSeek: (positionUs: number) => void;
+  onOpenTool: (tool: "trim" | "crop") => void;
+  openTool: "trim" | "crop" | null;
 };
 
-// シーク操作が完了するか失敗するまで待ち、一定時間で打ち切る
+//並べ替え中のポインターと移動先を追跡する
+type DragGesture = {
+  id: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  from: number;
+  to: number;
+  moved: boolean;
+};
+
+//シーク操作が完了するか失敗するまで待ち、一定時間で打ち切る
 function waitForVideo(
   video: HTMLVideoElement,
   eventName: "loadeddata" | "seeked",
@@ -60,7 +77,7 @@ function waitForVideo(
   });
 }
 
-// ファイルの映像をCanvasへ描画し、9:16に近い切り抜きサムネイルを生成する
+//ファイルの映像をCanvasへ描画し、9:16に近い切り抜きサムネイルを生成する
 function captureFrame(video: HTMLVideoElement, clip: Clip): string {
   const canvas = document.createElement("canvas");
   canvas.width = 72;
@@ -79,7 +96,7 @@ function captureFrame(video: HTMLVideoElement, clip: Clip): string {
   return canvas.toDataURL("image/jpeg", 0.64);
 }
 
-// クリップから複数のフレームを端末内で抽出してフィルム状に表示する
+//クリップから複数のフレームを端末内で抽出してフィルム状に表示する
 function ClipFrames({ clip, source }: { clip: Clip; source: LocalSource }) {
   const [frames, setFrames] = useState<string[]>([]);
   useEffect(() => {
@@ -120,7 +137,7 @@ function ClipFrames({ clip, source }: { clip: Clip; source: LocalSource }) {
         }
         if (!controller.signal.aborted) setFrames(nextFrames);
       } catch {
-        // 動画のプレビューが可能でもサムネイル取得が失敗する環境では代替表示を維持する
+        //動画のプレビューが可能でもサムネイル取得が失敗する環境では代替表示を維持する
       } finally {
         video.removeAttribute("src");
         video.load();
@@ -156,7 +173,7 @@ function ClipFrames({ clip, source }: { clip: Clip; source: LocalSource }) {
   );
 }
 
-// 再生位置からクリップID・元動画内の分割時刻を求める
+//再生位置からクリップID・元動画内の分割時刻を求める
 function clipAt(
   clips: readonly Clip[],
   positionUs: number,
@@ -172,7 +189,7 @@ function clipAt(
   return null;
 }
 
-// Instagramリール風のフィルム型タイムラインとクリップ編集ボタンを表示する
+//Instagramリール風のフィルム型タイムラインとクリップ編集ボタンを表示する
 export function Timeline({
   edit,
   selected,
@@ -181,8 +198,16 @@ export function Timeline({
   apply,
   onSelect,
   onSeek,
+  onOpenTool,
+  openTool,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<DragGesture | null>(null);
+  const [dragging, setDragging] = useState<{ id: string; to: number } | null>(
+    null,
+  );
+  const [reorderNotice, setReorderNotice] = useState("");
   const total = totalUs(edit.clips);
   const safePosition = Math.max(0, Math.min(total, positionUs));
   const canvasWidth = Math.max(
@@ -200,10 +225,127 @@ export function Timeline({
     atCursor.atUs < atCursor.clip.endUs &&
     edit.clips.length < 3;
 
-  // 再生位置が見えなくなったらタイムラインを水平にスクロールする
+  //表示中のクリップから、ポインターに最も近い移動先を求める
+  const dropIndex = (clientX: number): number => {
+    const nodes =
+      trackRef.current?.querySelectorAll<HTMLElement>("[data-clip-index]");
+    if (!nodes?.length) return 0;
+    let best = 0;
+    let distance = Number.POSITIVE_INFINITY;
+    nodes.forEach((node, index) => {
+      const rect = node.getBoundingClientRect();
+      const nextDistance = Math.abs(clientX - (rect.left + rect.width / 2));
+      if (nextDistance < distance) {
+        distance = nextDistance;
+        best = index;
+      }
+    });
+    return best;
+  };
+
+  //既存のmoveClipを利用し、並べ替え後の先頭位置へ再生位置も合わせる
+  const reorder = (id: string, to: number) => {
+    const from = edit.clips.findIndex((clip) => clip.id === id);
+    if (blocked || from < 0 || to < 0 || to >= edit.clips.length || from === to)
+      return;
+    const clip = edit.clips[from];
+    const nextClips = edit.clips.filter((item) => item.id !== id);
+    nextClips.splice(to, 0, clip);
+    const nextPosition = totalUs(nextClips.slice(0, to));
+    apply((state) => moveClip(state, id, to));
+    onSelect(id, nextPosition);
+    setReorderNotice(`場面${from + 1}を${to + 1}番目に移動しました`);
+  };
+
+  //つまみを押した位置でポインターを捕捉し、タッチでもドラッグ可能にする
+  const startDrag = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    id: string,
+    from: number,
+  ) => {
+    if (
+      blocked ||
+      edit.clips.length < 2 ||
+      !event.isPrimary ||
+      event.button !== 0
+    )
+      return;
+    event.preventDefault();
+    dragRef.current = {
+      id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      from,
+      to: from,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setDragging({ id, to: from });
+  };
+
+  //移動先の枠を表示し、画面端では横スクロールさせる
+  const moveDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const gesture = dragRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId || blocked) return;
+    if (
+      !gesture.moved &&
+      Math.hypot(
+        event.clientX - gesture.startX,
+        event.clientY - gesture.startY,
+      ) < 8
+    )
+      return;
+    gesture.moved = true;
+    const view = scrollRef.current;
+    if (view) {
+      const rect = view.getBoundingClientRect();
+      if (event.clientX < rect.left + 36) view.scrollLeft -= 18;
+      else if (event.clientX > rect.right - 36) view.scrollLeft += 18;
+    }
+    gesture.to = dropIndex(event.clientX);
+    setDragging({ id: gesture.id, to: gesture.to });
+  };
+
+  //指を離した時点で一度だけ並べ替えを確定する
+  const finishDrag = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    commit: boolean,
+  ) => {
+    const gesture = dragRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setDragging(null);
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (commit && gesture.moved) reorder(gesture.id, gesture.to);
+  };
+
+  //キーボードでも同じ並べ替えを利用できるようにする
+  const reorderWithKeyboard = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    id: string,
+    index: number,
+  ) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    reorder(
+      id,
+      Math.max(
+        0,
+        Math.min(
+          edit.clips.length - 1,
+          index + (event.key === "ArrowLeft" ? -1 : 1),
+        ),
+      ),
+    );
+  };
+
+  //再生位置が見えなくなったらタイムラインを水平にスクロールする
   useEffect(() => {
     const element = scrollRef.current;
-    if (!element) return;
+    if (!element || dragRef.current?.moved) return;
     const cursorX = (safePosition / 1_000_000) * PX_PER_SECOND;
     const margin = 36;
     if (cursorX < element.scrollLeft + margin) {
@@ -213,13 +355,13 @@ export function Timeline({
     }
   }, [safePosition]);
 
-  // 入力時刻をクリップ全体の範囲内に丸めてシークする
+  //入力時刻をクリップ全体の範囲内に丸めてシークする
   const seekOnRuler = (value: number) =>
     onSeek(Math.max(0, Math.min(total, Math.round(value))));
 
   return (
     <section
-      className="order-2 min-w-0 overflow-hidden rounded-xl border border-[#303030] bg-[#141414] md:order-3 md:col-span-2 md:rounded-2xl xl:order-4 xl:col-span-3"
+      className="order-2 min-w-0 overflow-hidden rounded-xl border border-[#303030] bg-[#141414] md:order-3 md:col-span-2 md:rounded-2xl xl:order-3 xl:col-span-2"
       aria-label="編集タイムライン"
     >
       <div className="flex items-center justify-between gap-3 px-3 pt-[11px] pb-[7px] md:px-4 md:pt-[14px] md:pb-[10px]">
@@ -276,7 +418,10 @@ export function Timeline({
             onChange={(event) => seekOnRuler(event.currentTarget.valueAsNumber)}
           />
 
-          <div className="relative mt-[14px] flex h-[93px] items-stretch gap-px">
+          <div
+            ref={trackRef}
+            className="relative mt-[14px] flex h-[93px] items-stretch gap-px"
+          >
             {edit.clips.length > 0 ? (
               edit.clips.map((clip, index) => {
                 const source = edit.sources.find(
@@ -286,43 +431,73 @@ export function Timeline({
                 const startUs = totalUs(edit.clips.slice(0, index));
                 const durationUs = clip.endUs - clip.startUs;
                 return (
-                  <button
+                  <div
                     key={clip.id}
-                    type="button"
-                    className={`relative isolate min-w-0 shrink-0 overflow-hidden rounded-[4px]! border-2! border-[#404040]! bg-[#262626]! p-0! text-left! text-white! shadow-none! hover:enabled:border-[#999]! hover:enabled:bg-[#292929]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]! ${selected === clip.id ? "z-[2] border-[#f7d455]! bg-[#222]! text-white! shadow-[inset_0_0_0_1px_#f7d455]!" : ""}`}
+                    data-clip-index={index}
+                    className={`relative isolate min-w-0 shrink-0 rounded-[4px] border-2 border-[#404040] bg-[#262626] transition-[opacity,border-color] ${selected === clip.id ? "z-[2] border-[#f7d455]" : ""} ${dragging?.id === clip.id ? "opacity-60" : ""} ${dragging?.to === index ? "outline-2 outline-offset-[3px] outline-[#0095f6]" : ""}`}
                     style={{ width: (durationUs / 1_000_000) * PX_PER_SECOND }}
-                    aria-label={`場面${index + 1}：${source.file.name}、${displaySeconds(durationUs)}秒`}
-                    aria-pressed={selected === clip.id}
-                    disabled={blocked}
-                    onClick={() => onSelect(clip.id, startUs)}
                   >
-                    {/* 選択中のクリップは黄色い縁とトリムハンドルを表示する */}
-                    {selected === clip.id && (
-                      <>
-                        <span
-                          className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#f7d455] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#403216] after:content-[''] left-0 rounded-l-sm"
-                          aria-hidden="true"
-                        />
-                        <span
-                          className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#f7d455] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#403216] after:content-[''] right-0 rounded-r-sm"
-                          aria-hidden="true"
-                        />
-                      </>
-                    )}
-                    <ClipFrames
-                      key={`${clip.id}:${clip.startUs}:${clip.endUs}:${clip.cropX}:${clip.cropY}`}
-                      clip={clip}
-                      source={source}
-                    />
-                    <span className="flex h-[22px] items-center justify-between gap-[6px] whitespace-nowrap bg-[#222] px-[6px] text-[10px] text-[#eaeaea]">
-                      <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                        {source.file.name}
+                    <button
+                      type="button"
+                      className="block! h-full! w-full! overflow-hidden! rounded-[2px]! border-0! bg-transparent! p-0! text-left! text-white! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6] disabled:opacity-40!"
+                      aria-label={`場面${index + 1}：${source.file.name}、${displaySeconds(durationUs)}秒`}
+                      aria-pressed={selected === clip.id}
+                      disabled={blocked}
+                      onClick={() => onSelect(clip.id, startUs)}
+                    >
+                      {/* 選択中のクリップは黄色い縁とトリムハンドルを表示する */}
+                      {selected === clip.id && (
+                        <>
+                          <span
+                            className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#f7d455] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#403216] after:content-[''] left-0 rounded-l-sm"
+                            aria-hidden="true"
+                          />
+                          <span
+                            className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#f7d455] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#403216] after:content-[''] right-0 rounded-r-sm"
+                            aria-hidden="true"
+                          />
+                        </>
+                      )}
+                      <ClipFrames
+                        key={`${clip.id}:${clip.startUs}:${clip.endUs}:${clip.cropX}:${clip.cropY}`}
+                        clip={clip}
+                        source={source}
+                      />
+                      <span className="flex h-[22px] items-center justify-between gap-[6px] whitespace-nowrap bg-[#222] px-[6px] text-[10px] text-[#eaeaea]">
+                        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                          {source.file.name}
+                        </span>
+                        <b className="text-[10px] font-bold">
+                          {displaySeconds(durationUs)}s
+                        </b>
                       </span>
-                      <b className="text-[10px] font-bold">
-                        {displaySeconds(durationUs)}s
-                      </b>
-                    </span>
-                  </button>
+                    </button>
+                    {/* つまみはボタン外側に配置し、スマホでもタッチドラッグできるようにする */}
+                    {edit.clips.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={`場面${index + 1}をドラッグして並べ替え`}
+                        aria-keyshortcuts="ArrowLeft ArrowRight"
+                        title="ドラッグして並べ替え（キーボードは左右キー）"
+                        disabled={blocked}
+                        onPointerDown={(event) =>
+                          startDrag(event, clip.id, index)
+                        }
+                        onPointerMove={moveDrag}
+                        onPointerUp={(event) => finishDrag(event, true)}
+                        onPointerCancel={(event) => finishDrag(event, false)}
+                        onLostPointerCapture={(event) =>
+                          finishDrag(event, false)
+                        }
+                        onKeyDown={(event) =>
+                          reorderWithKeyboard(event, clip.id, index)
+                        }
+                        className="absolute top-[4px] right-[4px] z-[6] grid! size-[40px]! touch-none place-items-center rounded-lg! border! border-[#777]! bg-[#161616e8]! p-0! text-[22px]! text-white! shadow-md! cursor-grab! active:cursor-grabbing! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6] disabled:opacity-40!"
+                      >
+                        <span aria-hidden="true">⠿</span>
+                      </button>
+                    )}
+                  </div>
                 );
               })
             ) : (
@@ -387,45 +562,38 @@ export function Timeline({
           aria-hidden="true"
         />
         <button
-          className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-white! hover:enabled:bg-[#303030]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
           type="button"
-          disabled={blocked || currentIndex < 1}
-          onClick={() => {
-            if (currentClip)
-              apply((state) =>
-                moveClip(state, currentClip.id, currentIndex - 1),
-              );
-          }}
+          className={`flex min-h-[56px] min-w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-[9px]! border-0! px-3! py-2! text-[11px]! text-white! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-40! ${openTool === "trim" ? "bg-[#333]!" : "bg-transparent! hover:enabled:bg-[#303030]!"}`}
+          disabled={blocked || !currentClip}
+          aria-pressed={openTool === "trim"}
+          onClick={() => onOpenTool("trim")}
         >
-          <span className="text-[21px] leading-[1.1]" aria-hidden="true">
-            ←
+          <span aria-hidden="true" className="text-[21px]">
+            ▱
           </span>
-          <span>前へ</span>
+          <span>切り出し</span>
         </button>
         <button
-          className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-white! hover:enabled:bg-[#303030]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
           type="button"
-          disabled={
-            blocked || currentIndex < 0 || currentIndex >= edit.clips.length - 1
-          }
-          onClick={() => {
-            if (currentClip)
-              apply((state) =>
-                moveClip(state, currentClip.id, currentIndex + 1),
-              );
-          }}
+          className={`flex min-h-[56px] min-w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-[9px]! border-0! px-3! py-2! text-[11px]! text-white! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-40! ${openTool === "crop" ? "bg-[#333]!" : "bg-transparent! hover:enabled:bg-[#303030]!"}`}
+          disabled={blocked || !currentClip}
+          aria-pressed={openTool === "crop"}
+          onClick={() => onOpenTool("crop")}
         >
-          <span className="text-[21px] leading-[1.1]" aria-hidden="true">
-            →
+          <span aria-hidden="true" className="text-[21px]">
+            ▣
           </span>
-          <span>後ろへ</span>
+          <span>画面位置</span>
         </button>
         <span className="ml-auto whitespace-nowrap text-[11px] text-[#aaa]">
           {edit.clips.length} / 3 場面
         </span>
       </div>
+      <p role="status" aria-live="polite" className="sr-only">
+        {reorderNotice}
+      </p>
       <p className="px-3 pb-[10px] text-[11px]! text-[#959595]! md:px-[17px] md:pb-3">
-        目盛りで再生位置を動かし、クリップをタップして編集します。
+        目盛りで再生位置を動かし、クリップ右上の⠿をドラッグして並べ替えます。
       </p>
       {edit.clips.length > 0 && (total < MIN_US || total > MAX_US) && (
         <p className="mx-[15px]! mt-0! mb-3! rounded-lg bg-[#32271b] px-3 py-[9px] text-xs! text-[#ffd8a8]!">
