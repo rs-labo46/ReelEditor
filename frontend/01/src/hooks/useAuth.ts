@@ -54,6 +54,7 @@ export default function useAuth(): State {
     retry: false,
     onSuccess: () => {
       client.removeQueries({ queryKey: ["projects"] });
+      client.removeQueries({ queryKey: ["project"] });
       setNotice("登録が完了し、自動ログインしました");
     },
   });
@@ -62,6 +63,7 @@ export default function useAuth(): State {
     retry: false,
     onSuccess: () => {
       client.removeQueries({ queryKey: ["projects"] });
+      client.removeQueries({ queryKey: ["project"] });
       setNotice("ログインしました");
     },
   });
@@ -71,6 +73,7 @@ export default function useAuth(): State {
     onSuccess: () => {
       // 別ユーザーへ前ユーザーのプロジェクト情報を見せない。
       client.removeQueries({ queryKey: ["projects"] });
+      client.removeQueries({ queryKey: ["project"] });
       setNotice("全端末からログアウトしました");
     },
   });

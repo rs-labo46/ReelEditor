@@ -3,7 +3,9 @@ import { useState, type FormEvent } from "react";
 //一覧と詳細を取得するフックを使用する
 import { useProject, useProjects } from "../hooks/useProjects";
 
-export default function Projects() {
+export default function Projects({
+  onOpen,
+}: { onOpen?: (id: string) => void } = {}) {
   const {
     items,
     loading, //一覧取得中の状態
@@ -121,6 +123,16 @@ export default function Projects() {
                     {selectedId === project.id ? "詳細を閉じる" : "詳細を見る"}
                   </button>
 
+                  {onOpen && (
+                    <button
+                      type="button"
+                      className="mt-2 min-h-11 w-full rounded-lg bg-white px-3 font-semibold text-black"
+                      disabled={busy}
+                      onClick={() => onOpen(project.id)}
+                    >
+                      編集を開く
+                    </button>
+                  )}
                   {/* プロジェクト名変更と削除*/}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button
