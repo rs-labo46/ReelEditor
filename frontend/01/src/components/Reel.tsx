@@ -114,6 +114,7 @@ export default function Reel() {
               apply={editing.apply}
               files={editing.addFiles}
               blocked={editing.busy || saving.busy || blocked}
+              isSaved={saved}
             />
             <p className="editor-footnote block text-[color:var(--muted)] text-[12px] mt-[14px] mx-[2px] mb-0">
               {user

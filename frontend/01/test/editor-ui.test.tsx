@@ -104,11 +104,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("第2編：編集ツールとドラッグ並べ替え", () => {
+describe("編集ツールとドラッグ並べ替え", () => {
   it("固定パネルを表示せず、切り出しボタンで設定を開閉できる", () => {
     const edit = exampleEdit();
     render(
-      <Editor edit={edit} apply={vi.fn()} files={vi.fn()} blocked={false} />,
+      <Editor
+        edit={edit}
+        apply={vi.fn()}
+        files={vi.fn()}
+        blocked={false}
+        isSaved={false}
+      />,
     );
     expect(
       screen.queryByRole("region", { name: "選択中の場面の編集設定" }),
@@ -127,6 +133,7 @@ describe("第2編：編集ツールとドラッグ並べ替え", () => {
         apply={vi.fn()}
         files={vi.fn()}
         blocked={false}
+        isSaved={false}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "画面位置" }));
@@ -142,7 +149,13 @@ describe("第2編：編集ツールとドラッグ並べ替え", () => {
     const edit = exampleEdit();
     const apply = vi.fn();
     render(
-      <Editor edit={edit} apply={apply} files={vi.fn()} blocked={false} />,
+      <Editor
+        edit={edit}
+        apply={apply}
+        files={vi.fn()}
+        blocked={false}
+        isSaved={false}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "切り出し" }));
     fireEvent.change(screen.getByLabelText("開始（秒）"), {
@@ -230,5 +243,41 @@ describe("第2編：編集ツールとドラッグ並べ替え", () => {
     );
     expect(apply).toHaveBeenCalledOnce();
     expect((apply.mock.calls[0][0](edit) as EditState).clips[0].id).toBe("c2");
+  });
+  it("保存状態に応じて未保存・保存済みの表示が切り替わる", () => {
+    const edit = exampleEdit();
+    const apply = vi.fn();
+    const files = vi.fn();
+
+    // 初期状態は未保存
+    const { rerender } = render(
+      <Editor
+        edit={edit}
+        apply={apply}
+        files={files}
+        blocked={false}
+        isSaved={false}
+      />,
+    );
+
+    // 未保存が表示される
+    expect(screen.getByLabelText("編集内容は未保存")).toBeTruthy();
+
+    // 保存成功後の状態を再現する
+    rerender(
+      <Editor
+        edit={edit}
+        apply={apply}
+        files={files}
+        blocked={false}
+        isSaved={true}
+      />,
+    );
+
+    // 保存済みが表示される
+    expect(screen.getByLabelText("編集内容は保存済み")).toBeTruthy();
+
+    // 未保存の表示が消える
+    expect(screen.queryByLabelText("編集内容は未保存")).toBeNull();
   });
 });

@@ -191,11 +191,13 @@ export function Editor({
   apply,
   files,
   blocked,
+  isSaved,
 }: {
   edit: EditState;
   apply: Apply;
   files: (files: File[]) => void;
   blocked: boolean;
+  isSaved: boolean;
 }) {
   //タイムラインで選択したクリップのIDを保持する
   const [chosen, setChosen] = useState<string | null>(null);
@@ -242,9 +244,9 @@ export function Editor({
         </div>
         <span
           className="shrink-0 whitespace-nowrap rounded-full border border-[#3d3d3d] bg-[#252525] px-2 py-[5px] text-[10px] text-[#d6d6d6] md:px-[11px] md:py-[7px] md:text-[11px]"
-          aria-label="編集内容は未保存"
+          aria-label={isSaved ? "編集内容は保存済み" : "編集内容は未保存"}
         >
-          ● 未保存
+          ● {isSaved ? "保存済み" : "未保存"}
         </span>
       </header>
 
