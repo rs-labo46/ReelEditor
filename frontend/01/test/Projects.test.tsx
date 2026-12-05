@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Project, ProjectList } from "../src/api/projectClient";
+import type { Project, ProjectList } from "../src/types/project";
 import * as project from "../src/api/projectClient";
 import Projects from "../src/components/Projects";
 import useStore from "../src/store";

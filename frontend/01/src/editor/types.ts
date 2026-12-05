@@ -52,3 +52,9 @@ export type PreviewState = {
 
 //実行予定の操作
 export type PendingAction = "save" | "export" | null;
+
+//編集処理を受け取り、検証済みの編集状態をZustandへ反映する関数
+export type Apply = (fn: (s: EditState) => EditState) => void;
+
+//タイムラインから呼び出せる編集設定の種類
+export type EditTool = "trim" | "crop";

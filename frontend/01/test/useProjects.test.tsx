@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useProject, useProjects } from "../src/hooks/useProjects";
-import type { Project, ProjectList } from "../src/api/projectClient";
+import type { Project, ProjectList } from "../src/types/project";
 import * as project from "../src/api/projectClient";
 import useStore from "../src/store";
 
