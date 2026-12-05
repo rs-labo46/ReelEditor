@@ -1,21 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as api from "../api/client";
+import * as api from "../api/authClient";
 import type { LoginInput, SignupInput } from "../types/auth";
 import { useError } from "./useErrors";
-
-let restoreInFlight: Promise<void> | null = null;
-function restoreOnce(): Promise<void> {
-  if (restoreInFlight) return restoreInFlight;
-  const task = api.restore().then(() => undefined);
-  restoreInFlight = task;
-  void task
-    .finally(() => {
-      if (restoreInFlight === task) restoreInFlight = null;
-    })
-    .catch(() => {});
-  return task;
-}
 
 //useAuthが返すデータと関数の型
 type State = {
@@ -90,7 +77,7 @@ export default function useAuth(): State {
         staleTime: 60_000,
       });
       // 起動時の復元はQueryキャッシュに載せない
-      await restoreOnce();
+      await api.restore();
       // API内でZustandが同期。ここではUserが消えても安全な状態にする。
     } catch (cause: unknown) {
       setRestoreError(true);

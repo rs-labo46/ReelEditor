@@ -1,4 +1,4 @@
-import type { Project } from "../api/projectClient";
+import type { Project } from "./project";
 
 //保存する1場面の情報。単位はマイクロ秒。
 export type ClipInput = {
@@ -42,3 +42,10 @@ export type Upload = Link & {
   method: string;
   headers: { name: string; value: string }[];
 };
+
+export type ReserveSourceInput = { request_key: string; original_name: string };
+export type SaveEditInput = { version: string; clips: ClipInput[] };
+export type DeleteSourceInput = { version: string };
+
+export type ReservedSource = { source: Source; upload: Upload | null };
+export type SavedEdit = { project: Project; clips: ClipInput[] };

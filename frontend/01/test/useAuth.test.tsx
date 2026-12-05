@@ -5,16 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import useAuth from "../src/hooks/useAuth";
 import useStore from "../src/store";
-import * as api from "../src/api/client";
+import * as api from "../src/api/authClient";
 
 // APIレスポンスとZustandへの反映を独立して確認する。
 // 本物のAccess Token/パスワードはテストのStateには保持しない。
-vi.mock("../src/api/client", () => ({
-  ApiError: class ApiError extends Error {
-    status = 400;
-    code = "INVALID";
-    requestId = "";
-  },
+vi.mock("../src/api/authClient", () => ({
   getConfig: vi.fn(async () => ({ stage: 1, min_password: 8 })),
   restore: vi.fn(async () => null),
   signUp: vi.fn(async () => null),

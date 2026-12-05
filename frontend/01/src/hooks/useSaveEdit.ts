@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getConfig } from "../api/client";
+import { getConfig } from "../api/authClient";
 import { detail, deleteSource, saveAPI } from "../api/saveClient";
 import { loadEdit, saveEdit, sourceID, type Tickets } from "../media/save";
 import useStore from "../store";
 import { useEditStore } from "../store/edit";
 import type { EditState } from "../editor/types";
+import { useError } from "./useErrors";
 
 //保存対象プロジェクトと非同期の保存・再編集処理を管理する。
 export function useSaveEdit() {
@@ -20,7 +21,7 @@ export function useSaveEdit() {
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const [error, setError] = useState("");
+  const { error, clearError, showError } = useError();
   const run = useRef<AbortController | null>(null);
   const tickets = useRef<Tickets>(new Map());
   const active =
@@ -36,7 +37,7 @@ export function useSaveEdit() {
     const abort = new AbortController();
     run.current = abort;
     setBusy(true);
-    setError("");
+    clearError();
     setNote("保存済みの編集を読み込み中…");
     try {
       const cfg = await getConfig();
@@ -56,9 +57,7 @@ export function useSaveEdit() {
       });
       setNote("保存済みの編集を開きました");
     } catch (cause: unknown) {
-      setError(
-        cause instanceof Error ? cause.message : "読み込みに失敗しました",
-      );
+      showError(cause, "読み込みに失敗しました");
     } finally {
       if (run.current === abort) run.current = null;
       setBusy(false);
@@ -71,7 +70,7 @@ export function useSaveEdit() {
     const abort = new AbortController();
     run.current = abort;
     setBusy(true);
-    setError("");
+    clearError();
     const before: EditState = useEditStore.getState().edit;
     try {
       const cfg = await getConfig();
@@ -123,7 +122,7 @@ export function useSaveEdit() {
       ]);
       setNote("編集内容を保存しました");
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "保存に失敗しました");
+      showError(cause, "保存に失敗しました");
     } finally {
       if (run.current === abort) run.current = null;
       setBusy(false);
