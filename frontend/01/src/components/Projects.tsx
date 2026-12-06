@@ -6,7 +6,8 @@ import { useProject, useProjects } from "../hooks/useProjects";
 
 export default function Projects({
   onOpen,
-}: { onOpen?: (id: string) => void } = {}) {
+  activeId = null,
+}: { onOpen?: (id: string) => void; activeId?: string | null } = {}) {
   const {
     items,
     loading, //一覧取得中の状態
@@ -40,17 +41,12 @@ export default function Projects({
     <section
       id="projects"
       //スマホ・PCの余白をTailwindで調整する
-      className="panel projects-panel my-4 min-w-0 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--surface)] p-3 shadow-[0_9px_24px_#00000017] sm:p-5 lg:p-[22px]"
+      className="projects-panel min-w-0"
       aria-label="プロジェクト管理"
     >
       {/*プロジェクト一覧の見出し*/}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="mb-2 text-[11px] font-extrabold tracking-[.14em] text-[#b4a1ff] uppercase">
-            PROJECT LIBRARY
-          </div>
-          <h2>プロジェクト</h2>
-        </div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="m-0 text-sm font-bold">保存済みプロジェクト</h2>
 
         <span className="badge badge-neutral">
           {items ? `${items.used_slots} / ${items.limit} 件` : "未取得"}
@@ -82,62 +78,67 @@ export default function Projects({
         </div>
       )}
 
-      {/*スマホは1列、PCは2列で表示する*/}
-      <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)] lg:gap-[18px]">
-        <div className="order-2 min-w-0 lg:order-1">
+      {/*作成フォームと一覧をコンパクトな1列にまとめる*/}
+      <div className="grid min-w-0 grid-cols-1 items-start gap-3">
+        <div className="order-2 min-w-0">
           {/*取得できた一覧だけを表示する*/}
           {items && items.projects.length > 0 ? (
-            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fill,minmax(185px,1fr))]">
+            <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0">
               {items.projects.map((project) => (
                 <li
                   key={project.id}
                   className="min-w-0 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-2)] p-3"
                 >
-                  <div
-                    className="mb-3 grid h-[74px] place-items-center rounded-lg bg-[#302640] text-2xl text-[#e9e1ff]"
-                    aria-hidden="true"
-                  >
-                    ▣
-                  </div>
-
-                  <div className="grid min-w-0 gap-1">
-                    <strong className="min-w-0 break-words">
-                      {project.name}
-                    </strong>
-                    <small>バージョン {project.version}</small>
-                  </div>
-
-                  {/*詳細を開く・閉じる操作*/}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-pressed={selectedId === project.id}
-                    onClick={() =>
-                      setSelectedId((current) =>
-                        current === project.id ? null : project.id,
-                      )
-                    }
-                    className="mt-3 min-h-11 w-full"
-                  >
-                    {selectedId === project.id ? "詳細を閉じる" : "詳細を見る"}
-                  </button>
-
-                  {onOpen && (
-                    <button
-                      type="button"
-                      className="mt-2 min-h-11 w-full rounded-lg bg-white px-3 font-semibold text-black"
-                      disabled={busy}
-                      onClick={() => onOpen(project.id)}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#302640] text-[#e9e1ff]"
+                      aria-hidden="true"
                     >
-                      編集を開く
-                    </button>
-                  )}
-                  {/* プロジェクト名変更と削除*/}
+                      ▣
+                    </span>
+                    <div className="grid min-w-0 flex-1 gap-1">
+                      <strong className="min-w-0 break-words">
+                        {project.name}
+                      </strong>
+                      <small>バージョン {project.version}</small>
+                    </div>
+                    {activeId === project.id && (
+                      <span className="badge badge-success">編集中</span>
+                    )}
+                  </div>
                   <div className="mt-2 flex flex-wrap gap-2">
+                    {/*詳細を開く・閉じる操作*/}
                     <button
                       type="button"
                       disabled={busy}
-                      className="min-h-11 flex-1"
+                      aria-pressed={selectedId === project.id}
+                      onClick={() =>
+                        setSelectedId((current) =>
+                          current === project.id ? null : project.id,
+                        )
+                      }
+                      className="min-h-11"
+                    >
+                      {selectedId === project.id
+                        ? "詳細を閉じる"
+                        : "詳細を見る"}
+                    </button>
+
+                    {onOpen && (
+                      <button
+                        type="button"
+                        className="btn-primary min-h-11"
+                        disabled={busy}
+                        onClick={() => onOpen(project.id)}
+                      >
+                        編集を開く
+                      </button>
+                    )}
+                    {/* プロジェクト名変更と削除*/}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="min-h-11"
                       onClick={() => {
                         const next = window.prompt("新しい名前", project.name);
 
@@ -155,7 +156,7 @@ export default function Projects({
 
                     <button
                       type="button"
-                      className="btn-danger min-h-11 flex-1 border-[#70424b] bg-[#311b23] text-[#ffb7b7]"
+                      className="btn-danger min-h-11"
                       disabled={busy}
                       onClick={() => {
                         if (
@@ -236,16 +237,12 @@ export default function Projects({
           )}
         </div>
 
-        {/*スマホは上段、PCは右側に作成フォームを配置*/}
+        {/*一覧の上に作成フォームを配置する*/}
         <form
-          className="order-1 grid min-w-0 gap-3 rounded-xl border border-[color:var(--border)] bg-[#1a1c27] p-4 lg:order-2 lg:p-5"
+          className="order-1 grid min-w-0 gap-2 rounded-xl border border-[color:var(--border)] bg-[#1a1c27] p-3"
           onSubmit={create}
         >
-          <div className="text-[11px] font-extrabold tracking-[.14em] text-[#b4a1ff] uppercase">
-            NEW PROJECT
-          </div>
-
-          <h3>新しいプロジェクト</h3>
+          <h3 className="m-0">新しいプロジェクト</h3>
 
           <label className="grid min-w-0 gap-1.5">
             プロジェクト名

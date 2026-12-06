@@ -390,10 +390,10 @@ function PreviewPlayer({
 
   return (
     <section
-      className="w-full min-w-0 rounded-xl border border-[#303030] bg-[#101010] px-[11px] py-[10px] md:rounded-2xl md:px-4 md:py-[14px]"
+      className="studio-preview-panel w-full min-w-0 rounded-xl border border-[#303030] bg-[#101010] px-[11px] py-[10px] md:rounded-2xl md:px-4 md:py-[14px]"
       aria-label="縦画面の試し再生"
     >
-      <div className="flex items-center justify-between pb-[7px] md:pb-[10px]">
+      <div className="studio-preview-heading flex items-center justify-between pb-[7px] md:pb-[10px]">
         <span className="text-[10px] font-extrabold tracking-[.13em] text-[#929292] leading-[1.5]">
           PREVIEW
         </span>
@@ -402,17 +402,17 @@ function PreviewPlayer({
         </span>
       </div>
       {/* 2つの動画要素を重ね、クリップ切り替え時の画面更新を抑える */}
-      <div className="flex min-h-0 items-center justify-center overflow-hidden rounded-xl bg-[#050505] py-[6px] md:py-2">
-        <div className="relative isolate aspect-[9/16] w-[min(72vw,260px,26.5dvh)] overflow-hidden rounded-[7px] bg-black md:w-[min(100%,245px)] xl:w-[min(100%,272px)]">
+      <div className="studio-preview-stage flex min-h-0 items-center justify-center overflow-hidden rounded-xl bg-[#050505] py-[6px] md:py-2">
+        <div className="studio-preview-frame relative isolate aspect-[9/16] overflow-hidden rounded-[7px] bg-black">
           {edit.clips.length === 0 && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[linear-gradient(160deg,#262626,#050505_72%)] p-[17px] text-center text-[#e6e6e6]">
+            <div className="studio-preview-empty absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[linear-gradient(160deg,#262626,#050505_72%)] p-[17px] text-center text-[#e6e6e6]">
               <span
                 className="grid size-[54px] place-items-center rounded-2xl border border-[#494949] text-[30px]"
                 aria-hidden="true"
               >
                 ▣
               </span>
-              <strong className="text-sm font-bold">動画を選択</strong>
+              <strong className="text-sm font-bold">プレビュー</strong>
               <small className="text-[11px]! leading-[1.6] text-[#aaa]!">
                 9:16のプレビューがここに表示されます
               </small>
@@ -435,7 +435,7 @@ function PreviewPlayer({
         </div>
       </div>
       {/* 再生・一時停止・先頭から再生する操作は画面幅を問わず押せるサイズにする */}
-      <div className="mt-[9px] grid grid-cols-[minmax(85px,105px)_minmax(0,1fr)_42px] items-center gap-[5px] min-[360px]:gap-[10px] md:mt-3">
+      <div className="studio-preview-controls mt-[9px] grid grid-cols-[minmax(85px,105px)_minmax(0,1fr)_42px] items-center gap-[5px] min-[360px]:gap-[10px] md:mt-3">
         <button
           type="button"
           className="inline-flex min-h-[44px] items-center justify-center gap-[7px] rounded-full! border-0! bg-white! px-1! py-[9px]! text-[11px]! font-extrabold! text-[#0b0b0b]! hover:enabled:bg-[#eee]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]! min-[360px]:text-xs!"

@@ -43,10 +43,12 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
 }
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 button,
 input,
@@ -231,6 +233,7 @@ fieldset {
 main {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 .app-topbar,
 .top {
@@ -579,4 +582,636 @@ h4 {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* TOP専用：表示領域の高さを使い、素材・プレビュー・タイムラインを配置する。
+   固定高さで隠さず、狭い画面や長いエラーでは必要な分だけ縦にスクロールする。 */
+.studio-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  height: 100dvh;
+}
+.studio-shell .app-topbar {
+  flex: none;
+  min-height: 0;
+  padding: 6px clamp(10px, 2vw, 24px);
+  gap: 6px 12px;
+}
+.studio-shell .app-topbar nav {
+  min-width: 0;
+  max-width: 100%;
+}
+.studio-shell .user-chip {
+  min-width: 0;
+  max-width: 180px;
+}
+.studio-shell .user-avatar {
+  flex: none;
+}
+.studio-user-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-content {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: min-content;
+  max-width: 1600px;
+  width: 100%;
+  padding: 8px clamp(8px, 1.3vw, 20px);
+}
+/* feedback が増えた場合も編集操作を押し潰さない。 */
+.studio-content > .feedback:empty {
+  display: none;
+}
+.studio-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: min-content;
+  padding: 8px;
+  gap: 6px;
+}
+.studio-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.studio-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.studio-actions > button,
+.studio-save-actions > button {
+  min-height: 44px;
+  min-width: 0;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.studio-project-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 260px;
+  max-width: 100%;
+}
+.studio-project-button > span:first-child,
+.studio-project-button > span:last-child {
+  flex: none;
+}
+.studio-save-badge {
+  padding: 3px 8px;
+  border: 1px solid #444;
+  border-radius: 20px;
+  color: #bdbdbd;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.studio-save-badge[data-saved="true"] {
+  color: #a1e4be;
+  border-color: #37634d;
+  background: #14291e;
+}
+.studio-feedback {
+  flex: none;
+  min-width: 0;
+}
+.studio-feedback:empty {
+  display: none;
+}
+.studio-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.studio-error {
+  color: var(--danger);
+}
+.studio-grid {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(180px, 1fr) auto;
+  grid-template-areas: "media" "preview" "timeline";
+  align-items: stretch;
+}
+.studio-grid-tools {
+  grid-template-rows: auto minmax(180px, 1fr) auto auto;
+  grid-template-areas: "media" "preview" "fields" "timeline";
+}
+.studio-media {
+  grid-area: media;
+  min-width: 0;
+  min-height: 0;
+}
+.studio-preview {
+  grid-area: preview;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.studio-timeline {
+  grid-area: timeline;
+  min-width: 0;
+}
+.studio-fields {
+  grid-area: fields;
+  min-width: 0;
+  min-height: 0;
+}
+.studio-media-list {
+  min-width: 0;
+}
+.studio-preview-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px 10px;
+}
+.studio-preview-heading {
+  flex: none;
+  padding-bottom: 4px;
+}
+.studio-preview-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+  /* 親領域の実寸に合わせる。画面高さの固定差分では計算しない。 */
+  container-type: size;
+}
+.studio-preview-frame {
+  width: min(100%, 56.25cqh, 360px);
+  aspect-ratio: 9 / 16;
+  flex: none;
+}
+/* container query units 非対応ブラウザでのフォールバック。 */
+@supports not (width: 1cqh) {
+  .studio-preview-frame {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+  }
+}
+.studio-preview-controls {
+  flex: none;
+  margin-top: 4px;
+}
+.studio-preview-controls [role="status"] {
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@container (max-height: 220px) {
+  .studio-preview-empty {
+    padding: 4px;
+    gap: 2px;
+  }
+  .studio-preview-empty > span {
+    display: none;
+  }
+  .studio-preview-empty > strong {
+    font-size: 11px;
+  }
+  .studio-preview-empty > small {
+    font-size: 10px !important;
+    line-height: 1.2;
+  }
+}
+/* タイムラインの横スクロールは内部に限定する。 */
+.studio-timeline-heading {
+  padding: 3px 10px;
+}
+.studio-timeline-heading h3 {
+  margin: 0 !important;
+}
+.studio-timeline-overline {
+  display: none;
+}
+.studio-timeline-scroll {
+  padding: 2px 10px 5px;
+}
+.studio-timeline-canvas {
+  min-height: 98px;
+}
+.studio-timeline-ruler,
+.studio-timeline-seek {
+  height: 28px;
+}
+.studio-timeline-tick {
+  top: 12px;
+}
+.studio-clip-track {
+  margin-top: 4px;
+  height: 64px;
+}
+.studio-clip-frame {
+  height: 38px;
+}
+.studio-playhead {
+  height: 98px;
+}
+.studio-edit-tools {
+  padding: 2px 6px;
+}
+.studio-edit-tools > button {
+  min-height: 44px;
+  min-width: 0;
+  flex-direction: row;
+  gap: 4px;
+}
+.studio-timeline-hint {
+  margin: 0;
+  padding: 2px 10px 4px;
+}
+.workspace-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(620px, calc(100% - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: #17191f;
+  border: 1px solid #414551;
+  border-radius: 14px;
+  box-shadow: 0 24px 80px #0009;
+  overflow-wrap: anywhere;
+}
+.workspace-dialog::backdrop {
+  background: #000b;
+}
+.workspace-dialog-content {
+  padding: 12px;
+}
+.workspace-dialog video {
+  max-width: 100%;
+  max-height: min(360px, 45dvh);
+}
+
+/* PC・横幅のあるタブレット：素材のスクロールを左側に閉じ込める。 */
+@media (min-width: 768px) {
+  .studio-grid {
+    grid-template-columns: minmax(190px, 24%) minmax(0, 1fr);
+    grid-template-rows: minmax(220px, 1fr) auto;
+    grid-template-areas: "media preview" "timeline timeline";
+  }
+  .studio-grid-tools {
+    grid-template-columns: minmax(180px, 22%) minmax(0, 1fr) minmax(220px, 28%);
+    grid-template-rows: minmax(220px, 1fr) auto;
+    grid-template-areas: "media preview fields" "timeline timeline timeline";
+  }
+  .studio-media,
+  .studio-fields {
+    contain: size;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .studio-media {
+    padding: 10px;
+  }
+  .studio-fields > section {
+    padding: 10px;
+  }
+}
+
+/* スマートフォン：素材を横並びにし、編集操作を4列に収める。 */
+@media (max-width: 767px) {
+  .studio-shell .app-topbar .brand {
+    gap: 6px;
+  }
+  .studio-shell .brand-mark {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+  .studio-shell .brand-text strong {
+    font-size: 12px;
+  }
+  .studio-shell .brand-text span {
+    display: none;
+  }
+  .studio-shell .app-topbar nav {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .studio-shell .user-chip {
+    max-width: 82px;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  .studio-shell .app-topbar nav > button,
+  .studio-shell .app-topbar nav > a {
+    min-height: 44px;
+    padding: 6px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+  }
+  .studio-content {
+    padding: 4px;
+  }
+  .studio-editor {
+    padding: 5px;
+  }
+  .studio-toolbar h2 {
+    font-size: 14px !important;
+  }
+  .studio-toolbar > div:first-child {
+    gap: 5px;
+  }
+  .studio-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .studio-actions > .studio-project-button {
+    flex: 1 1 0;
+    width: auto;
+    max-width: none;
+  }
+  .studio-actions > .studio-project-button > span:first-child {
+    display: none;
+  }
+  .studio-actions > button,
+  .studio-save-actions > button {
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+  .studio-actions > div {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  /* 保存中の中断ボタンも狭い画面で押せるように改行を許可する。 */
+  .studio-actions:has(.studio-save-actions > button + button) {
+    flex-wrap: wrap;
+  }
+  .studio-media {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+    gap: 4px 8px;
+    align-items: center;
+    padding: 5px 8px;
+  }
+  .studio-media-heading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .studio-media-heading h3 {
+    font-size: 12px !important;
+  }
+  .studio-media-heading {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .studio-media-help,
+  .studio-media-empty {
+    display: none;
+  }
+  .studio-media-picker {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 44px;
+    padding: 3px 6px;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .studio-media-picker > span:first-child {
+    width: 24px;
+    height: 24px;
+    font-size: 16px;
+  }
+  .studio-media-picker > span:nth-child(2) {
+    gap: 0;
+  }
+  .studio-media-picker strong {
+    font-size: 11px;
+  }
+  .studio-media-picker small {
+    font-size: 10px !important;
+  }
+  .studio-media-list {
+    grid-column: 1 / -1;
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    gap: 6px;
+    margin-top: 0 !important;
+    padding: 3px 0 !important;
+    scrollbar-width: thin;
+  }
+  .studio-media-list > li {
+    flex: 0 0 min(220px, 88%);
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 5px;
+    padding: 4px;
+    border: 1px solid #303030;
+    border-radius: 8px;
+  }
+  .studio-media-list > li > span {
+    width: 24px;
+    height: 24px;
+  }
+  .studio-media-list > li > div {
+    gap: 2px;
+  }
+  .studio-media-list > li > div > div {
+    margin-top: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .studio-media-list button {
+    min-height: 44px;
+    padding-inline: 6px !important;
+  }
+  .studio-edit-tools {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    overflow: visible;
+  }
+  .studio-edit-tools > button {
+    padding-inline: 3px !important;
+    font-size: 10px !important;
+  }
+  .studio-edit-tools > button > span:first-child {
+    font-size: 15px;
+  }
+  .studio-edit-tools > span[aria-hidden="true"] {
+    display: none;
+  }
+  .studio-timeline-hint {
+    font-size: 10px !important;
+    line-height: 1.3;
+  }
+  .studio-fields > section {
+    padding: 8px;
+  }
+  .studio-fields > section > div:first-child {
+    margin-bottom: 6px;
+  }
+  .workspace-dialog-content {
+    padding: 8px;
+  }
+  .projects-panel li button {
+    flex: 1 1 42%;
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+}
+
+.studio-media-toggle {
+  display: none;
+}
+@media (max-width: 767px) {
+  .studio-shell .user-chip {
+    max-width: 68px;
+  }
+  .studio-shell .user-avatar {
+    display: none;
+  }
+  .studio-media-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    width: 100%;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .studio-media-heading:has(.studio-media-toggle) > h3,
+  .studio-media-heading:has(.studio-media-toggle) > span {
+    display: none;
+  }
+  .studio-media[data-expanded="false"] .studio-media-list {
+    display: none;
+  }
+  .studio-media[data-expanded="false"] {
+    grid-template-rows: auto;
+  }
+  .studio-timeline-hint {
+    font-size: 10px !important;
+    line-height: 1.25;
+  }
+  .studio-grid {
+    min-height: min-content;
+  }
+  .studio-feedback .studio-message {
+    font-size: 11px;
+  }
+  .studio-actions > .studio-save-actions {
+    flex: none;
+  }
+}
+@media (min-width: 390px) and (max-width: 767px) {
+  .studio-grid-tools {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 56%);
+    grid-template-rows: auto minmax(240px, 1fr) auto;
+    grid-template-areas: "media media" "preview fields" "timeline timeline";
+  }
+  .studio-grid-tools .studio-preview-panel {
+    padding: 4px;
+  }
+  .studio-grid-tools .studio-preview-controls {
+    grid-template-columns: minmax(0, 1fr) 38px;
+    gap: 3px;
+  }
+  .studio-grid-tools .studio-preview-controls > [role="status"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .studio-grid-tools .studio-fields {
+    contain: size;
+    overflow: auto;
+  }
+}
+/* 高さが足りない端末では、タッチ操作の大きさを守って縦スクロールする。 */
+@media (max-height: 500px) and (min-width: 768px) {
+  .studio-shell {
+    height: auto;
+  }
+  .studio-grid,
+  .studio-grid-tools {
+    grid-template-rows: 230px auto;
+  }
+}
+
+@media (max-width: 359px) {
+  .studio-shell .app-topbar {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .studio-shell .brand-mark {
+    width: 25px;
+    height: 25px;
+  }
+  .studio-shell .brand-text strong {
+    font-size: 10px;
+  }
+  .studio-shell .user-chip {
+    max-width: 52px;
+  }
+  .studio-shell .app-topbar nav > button {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 768px) {
+  .studio-media {
+    container-type: size;
+  }
+  .studio-media-list > li {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 6px;
+    padding-block: 5px;
+  }
+  .studio-media-list > li > span {
+    width: 28px;
+    height: 28px;
+  }
+}
+/* 広い素材パネルではファイル情報と操作を横に並べ、3本の素材を見やすくする。 */
+@container (min-width: 245px) {
+  .studio-media-list > li > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 4px;
+    align-items: center;
+  }
+  .studio-media-list > li > div > strong {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .studio-media-list > li > div > small {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .studio-media-list > li > div > div {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    flex-wrap: nowrap;
+    gap: 2px;
+    margin-top: 0;
+  }
+  .studio-media-list button {
+    padding-inline: 4px !important;
+  }
 }

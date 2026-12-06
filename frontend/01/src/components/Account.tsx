@@ -33,17 +33,20 @@ export default function Account({ busy, logout }: Props) {
               >
                 {user.name.slice(0, 1)}
               </span>
-              {user.name}
+              <span className="studio-user-name" title={user.name}>
+                {user.name}
+              </span>
             </span>
             <button
               type="button"
               className="btn-quiet bg-transparent border-[color:var(--border)] text-[color:var(--muted)]"
               disabled={busy}
+              aria-label="全端末からログアウト"
               onClick={() => {
                 void logout();
               }}
             >
-              全端末からログアウト
+              全端末ログアウト
             </button>
           </>
         ) : (
