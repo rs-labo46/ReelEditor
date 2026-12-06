@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { addClip, removeLocalSource, totalUs } from "./edit";
 import type { Apply, EditState, EditTool } from "./types";
 
@@ -14,15 +14,22 @@ export function Editor({
   files,
   blocked,
   isSaved,
+  actions,
+  feedback,
 }: {
   edit: EditState;
   apply: Apply;
   files: (files: File[]) => void;
   blocked: boolean;
   isSaved: boolean;
+  actions?: ReactNode;
+  feedback?: ReactNode;
 }) {
   //タイムラインで選択したクリップのIDを保持する
   const [chosen, setChosen] = useState<string | null>(null);
+  // スマートフォンでは素材一覧を必要な時だけ開く。PCでは常に表示する。
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const mediaListId = useId();
   //固定パネルの代わりに、必要な編集ツールだけ開く
   const [tool, setTool] = useState<EditTool | null>(null);
   const selected = edit.clips.some((clip) => clip.id === chosen)
@@ -49,46 +56,59 @@ export function Editor({
 
   return (
     <section
-      className="box-border w-full min-w-0 overflow-clip rounded-[14px] border border-[#222] bg-[#080808] px-[9px] pt-[11px] pb-[calc(16px+env(safe-area-inset-bottom))] text-[#f9f9f9] sm:rounded-[18px] sm:p-[clamp(12px,2vw,26px)] xl:rounded-[22px] [&_*]:box-border"
+      className="studio-editor box-border w-full min-w-0 rounded-xl border border-[#292929] bg-[#080808] text-[#f9f9f9] [&_*]:box-border"
       aria-label="リール動画の編集ワークスペース"
     >
-      <header className="mb-[12px] flex items-center justify-between gap-3 px-[5px] pt-[3px] md:mb-0 md:px-1 md:pt-0 md:pb-[18px]">
-        <div>
-          <span className="text-[10px] font-extrabold tracking-[.13em] text-[#929292] leading-[1.5]">
-            REEL EDITOR · 9:16
+      <header className="studio-toolbar" role="group" aria-label="編集メニュー">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className="m-0! text-lg! font-extrabold!">リールを編集</h2>
+          <span
+            className="studio-save-badge"
+            aria-label={isSaved ? "編集内容は保存済み" : "編集内容は未保存"}
+            data-saved={isSaved}
+          >
+            ● {isSaved ? "保存済み" : "未保存"}
           </span>
-          <h2 className="my-[2px]! text-[19px]! font-extrabold! tracking-[-.025em] min-[360px]:text-[21px]! lg:text-[26px]!">
-            リールを編集
-          </h2>
-          <p className="m-0! hidden text-xs! text-[#a8a8a8]! md:block">
-            クリップを選んで、短い動画を仕上げましょう。
-          </p>
         </div>
-        <span
-          className="shrink-0 whitespace-nowrap rounded-full border border-[#3d3d3d] bg-[#252525] px-2 py-[5px] text-[10px] text-[#d6d6d6] md:px-[11px] md:py-[7px] md:text-[11px]"
-          aria-label={isSaved ? "編集内容は保存済み" : "編集内容は未保存"}
-        >
-          ● {isSaved ? "保存済み" : "未保存"}
-        </span>
+        {actions && <div className="studio-actions">{actions}</div>}
       </header>
-
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-[10px] md:grid-cols-[minmax(190px,.65fr)_minmax(0,1.35fr)] md:gap-[14px] xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
+      {feedback && (
+        <div className="studio-feedback" aria-live="polite">
+          {feedback}
+        </div>
+      )}
+      <div
+        className={`studio-grid ${tool !== null && current && currentSource ? "studio-grid-tools" : ""}`}
+      >
         {/* 素材はユーザーの端末内に保持し、ゲストではBackendへ送らない */}
         <aside
-          className="order-3 min-w-0 rounded-xl border border-[#303030] bg-[#141414] p-[14px] md:order-1 md:min-h-0 md:rounded-2xl md:p-4 xl:min-h-[340px]"
+          className="studio-media min-w-0 rounded-xl border border-[#303030] bg-[#141414] p-3"
           aria-label="動画素材"
+          data-expanded={mediaOpen}
         >
-          <div className="flex items-center justify-between gap-[10px]">
+          <div className="studio-media-heading flex items-center justify-between gap-[10px]">
             <h3 className="m-0! text-base! font-extrabold!">動画素材</h3>
             <span className="shrink-0 whitespace-nowrap text-[11px] font-bold text-[#a8a8a8]">
               {edit.sources.length} / 3
             </span>
+            {edit.sources.length > 0 && (
+              <button
+                type="button"
+                className="studio-media-toggle"
+                aria-expanded={mediaOpen}
+                aria-controls={mediaListId}
+                onClick={() => setMediaOpen((open) => !open)}
+              >
+                素材一覧 {edit.sources.length}/3
+                <span aria-hidden="true">{mediaOpen ? "⌃" : "⌄"}</span>
+              </button>
+            )}
           </div>
-          <p className="mt-[7px]! mb-[10px]! text-xs! text-[#a8a8a8]! md:mb-[14px]!">
+          <p className="studio-media-help mt-[7px]! mb-[10px]! text-xs! text-[#a8a8a8]! md:mb-[14px]!">
             端末内のMP4を追加できます。
           </p>
           <label
-            className={`group flex! min-h-[65px] cursor-pointer! flex-wrap items-center justify-start gap-3 rounded-[14px] border! border-dashed! border-[#535353]! bg-[#202020]! px-3 py-[10px] text-left! text-white! focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-[#0095f6] hover:border-[#aaa]! hover:bg-[#262626]! md:min-h-[88px] md:justify-center md:px-3 md:py-[15px] ${blocked || edit.sources.length >= 3 ? "pointer-events-none cursor-not-allowed! opacity-50" : ""}`}
+            className={`studio-media-picker group flex! min-h-[65px] cursor-pointer! flex-wrap items-center justify-start gap-3 rounded-[14px] border! border-dashed! border-[#535353]! bg-[#202020]! px-3 py-[10px] text-left! text-white! focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-[#0095f6] hover:border-[#aaa]! hover:bg-[#262626]! md:min-h-[65px] md:justify-start md:px-3 md:py-[10px] ${blocked || edit.sources.length >= 3 ? "pointer-events-none cursor-not-allowed! opacity-50" : ""}`}
           >
             <span
               className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-[22px] font-medium text-[#111] md:h-[38px] md:w-[38px] md:text-[26px]"
@@ -112,16 +132,22 @@ export function Editor({
               onChange={(event) => {
                 const chosenFiles = Array.from(event.currentTarget.files ?? []);
                 event.currentTarget.value = "";
-                if (chosenFiles.length) files(chosenFiles);
+                if (chosenFiles.length) {
+                  setMediaOpen(true);
+                  files(chosenFiles);
+                }
               }}
             />
           </label>
 
           {edit.sources.length > 0 ? (
-            <ul className="mt-[14px]! grid list-none gap-0 p-0! md:gap-[10px]">
+            <ul
+              id={mediaListId}
+              className="studio-media-list mt-2! grid list-none gap-0 p-0!"
+            >
               {edit.sources.map((source, index) => (
                 <li
-                  className="grid grid-cols-[34px_minmax(0,1fr)] gap-[10px] border-t border-[#2a2a2a] py-3"
+                  className="grid grid-cols-[34px_minmax(0,1fr)] gap-[8px] border-t border-[#2a2a2a] py-2"
                   key={source.localId}
                 >
                   <span
@@ -181,14 +207,14 @@ export function Editor({
               ))}
             </ul>
           ) : (
-            <p className="px-1 py-6 text-center text-xs! text-[#828282]!">
+            <p className="studio-media-empty px-1 py-6 text-center text-xs! text-[#828282]!">
               追加した素材はここに表示されます。
             </p>
           )}
         </aside>
 
         {/* 縦動画を中心に配置し、再生位置をタイムラインと同期する */}
-        <div className="order-1 min-w-0 md:order-2">
+        <div className="studio-preview min-w-0">
           <Preview
             edit={edit}
             selected={selected}
@@ -198,33 +224,37 @@ export function Editor({
           />
         </div>
 
-        {/* サムネイル・時間目盛り・再生位置・分割などの編集操作 */}
-        <Timeline
-          edit={edit}
-          selected={selected}
-          positionUs={Math.max(0, Math.min(total, playheadUs))}
-          blocked={blocked}
-          apply={apply}
-          onSelect={chooseClip}
-          onSeek={seekPreview}
-          onOpenTool={(next) =>
-            setTool((previous) => (previous === next ? null : next))
-          }
-          openTool={tool}
-        />
-
         {/* 選択時だけ編集フォームを表示し、普段は画面を広く使う */}
         {tool !== null && current && currentSource && (
-          <Fields
-            key={`${current.id}/${current.startUs}/${current.endUs}/${tool}`}
-            mode={tool}
-            clip={current}
-            source={currentSource}
-            apply={apply}
-            blocked={blocked}
-            onClose={() => setTool(null)}
-          />
+          <div className="studio-fields min-w-0">
+            <Fields
+              key={`${current.id}/${current.startUs}/${current.endUs}/${tool}`}
+              mode={tool}
+              clip={current}
+              source={currentSource}
+              apply={apply}
+              blocked={blocked}
+              onClose={() => setTool(null)}
+            />
+          </div>
         )}
+
+        {/* サムネイル・時間目盛り・再生位置・分割などの編集操作 */}
+        <div className="studio-timeline min-w-0">
+          <Timeline
+            edit={edit}
+            selected={selected}
+            positionUs={Math.max(0, Math.min(total, playheadUs))}
+            blocked={blocked}
+            apply={apply}
+            onSelect={chooseClip}
+            onSeek={seekPreview}
+            onOpenTool={(next) =>
+              setTool((previous) => (previous === next ? null : next))
+            }
+            openTool={tool}
+          />
+        </div>
       </div>
     </section>
   );

@@ -1,0 +1,270 @@
+import { useEffect, useRef, useState } from "react";
+import { getConfig } from "../api/authClient";
+import { detail } from "../api/saveClient";
+import { checkEdit } from "../editor/edit";
+import type { EditState } from "../editor/types";
+import { createPlan } from "../export/plan";
+import type { ExportResult } from "../export/types";
+import { render } from "../media/render";
+import useStore from "../store";
+import { useEditStore } from "../store/edit";
+import type { useSaveEdit } from "../hooks/useSaveEdit";
+import WorkspaceDialog from "./WorkspaceDialog";
+
+type Props = {
+  saving: ReturnType<typeof useSaveEdit>;
+  disabled: boolean;
+};
+
+//完成MP4をブラウザ内で作成し、検証後にダウンロードする。
+export default function Export({ saving, disabled }: Props) {
+  const userID = useStore((s) => s.user?.id ?? null);
+  const edit = useEditStore((s) => s.edit);
+  const [mode, setMode] = useState<"export" | "download" | null>(null);
+  const busy = mode !== null;
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [output, setOutput] = useState<{
+    file: ExportResult;
+    id: string;
+    version: string;
+    user: string;
+    revision: number;
+  } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const fileRef = useRef<ExportResult | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  const origin = saving.active;
+  const activeRef = useRef(origin);
+  useEffect(() => {
+    activeRef.current = origin;
+  }, [origin]);
+  const saved =
+    edit.savedRevision !== null && edit.revision === edit.savedRevision;
+
+  //不要なObject URLを解放する。
+  const clear = () => {
+    if (fileRef.current) URL.revokeObjectURL(fileRef.current.url);
+    fileRef.current = null;
+    setOutput(null);
+  };
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      if (fileRef.current) URL.revokeObjectURL(fileRef.current.url);
+    },
+    [],
+  );
+
+  //利用者、版番号、保存済み状態が変わっていないことを確認する。
+  const checkAccess = async (
+    id: string,
+    version: string,
+    user: string,
+  ): Promise<void> => {
+    if (useStore.getState().user?.id !== user)
+      throw new Error("ログイン状態が変わりました");
+    const current = await detail(id);
+    if (current.project.version !== version)
+      throw new Error("保存内容が更新されています。開き直してください");
+  };
+
+  //完成MP4を作り、検証してからプレビューへ渡す。
+  const exportMP4 = async (): Promise<void> => {
+    if (busy || disabled || !userID || !origin || !saved) return;
+    const snapshot: EditState = edit;
+    const id = origin.id;
+    const version = origin.version;
+    const owner = userID;
+    const abort = new AbortController();
+    controller.current = abort;
+    setMode("export");
+    setError("");
+    setNote("MP4を書き出しています…");
+    clear();
+    try {
+      const cfg = await getConfig();
+      if (cfg.stage < 5) throw new Error("書き出し機能はまだ利用できません");
+      checkEdit(snapshot, false);
+      await checkAccess(id, version, owner);
+      const file = await render(
+        createPlan(snapshot),
+        origin.name,
+        abort.signal,
+        setNote,
+      );
+      try {
+        abort.signal.throwIfAborted();
+        await checkAccess(id, version, owner);
+        abort.signal.throwIfAborted();
+        const now = useEditStore.getState().edit;
+        if (
+          !activeRef.current ||
+          activeRef.current.id !== id ||
+          activeRef.current.version !== version ||
+          now.revision !== snapshot.revision ||
+          now.savedRevision !== snapshot.revision
+        )
+          throw new Error("書き出し中に編集内容が変わりました");
+        fileRef.current = file;
+        setOutput({
+          file,
+          id,
+          version,
+          user: owner,
+          revision: snapshot.revision,
+        });
+        setNote("MP4が完成しました。確認してダウンロードしてください");
+      } catch (cause) {
+        URL.revokeObjectURL(file.url);
+        throw cause;
+      }
+    } catch (cause: unknown) {
+      // 書き出し失敗時は進捗メッセージを消す
+      setNote("");
+
+      setError(
+        cause instanceof Error ? cause.message : "書き出しに失敗しました",
+      );
+    } finally {
+      if (controller.current === abort) controller.current = null;
+      setMode(null);
+    }
+  };
+
+  //ダウンロード直前にも同じプロジェクト版を確認する。
+  const download = async (): Promise<void> => {
+    if (!origin || !userID || !fileRef.current || busy || disabled) return;
+    const owner = output;
+    if (
+      !owner ||
+      owner.id !== origin.id ||
+      owner.version !== origin.version ||
+      owner.user !== userID ||
+      owner.revision !== edit.revision
+    ) {
+      clear();
+      setError(
+        "書き出したプロジェクトが変更されました。もう一度作成してください",
+      );
+      return;
+    }
+    setMode("download");
+    try {
+      await checkAccess(origin.id, origin.version, userID);
+      const current = useEditStore.getState().edit;
+      if (
+        activeRef.current?.id !== owner.id ||
+        activeRef.current.version !== owner.version ||
+        current.revision !== owner.revision ||
+        current.savedRevision !== owner.revision ||
+        useStore.getState().user?.id !== owner.user
+      )
+        throw new Error("保存後に動画をダウンロードしてください");
+      const file = fileRef.current;
+      if (!file) throw new Error("完成MP4が見つかりません");
+      const a = document.createElement("a");
+      a.href = file.url;
+      a.download = file.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setNote("ダウンロードを開始しました");
+    } catch (cause: unknown) {
+      clear();
+      setError(
+        cause instanceof Error ? cause.message : "ダウンロードできませんでした",
+      );
+    } finally {
+      setMode(null);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-primary shrink-0"
+        aria-haspopup="dialog"
+        disabled={
+          busy || disabled || !origin || !saved || edit.clips.length === 0
+        }
+        title={
+          !origin || !saved
+            ? "プロジェクトを選択して編集内容を保存してください"
+            : undefined
+        }
+        onClick={() => {
+          dialog.current?.showModal();
+          void exportMP4();
+        }}
+      >
+        MP4を書き出す
+      </button>
+      <WorkspaceDialog
+        dialog={dialog}
+        title="MP4書き出し"
+        busy={busy}
+        onClose={clear}
+      >
+        <div className="grid gap-3">
+          <span className="text-xs text-[#aaa]">720 × 1280 / 30fps</span>
+          {mode === "export" && (
+            <button type="button" onClick={() => controller.current?.abort()}>
+              書き出しを中断
+            </button>
+          )}
+          {note && (
+            <p role="status" className="text-xs text-[#ddd]">
+              {note}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-xs text-red-300">
+              {error}
+            </p>
+          )}
+          {output &&
+            saved &&
+            output.revision === edit.revision &&
+            output.id === origin?.id &&
+            output.version === origin?.version &&
+            output.user === userID && (
+              <div className="grid gap-3 border-t border-[#333] pt-4 sm:grid-cols-[1fr_auto]">
+                <div className="grid content-start gap-2 text-sm">
+                  <strong>書き出し完了</strong>
+                  <span>
+                    {output.file.width} × {output.file.height} /{" "}
+                    {(output.file.durationUs / 1_000_000).toFixed(1)}秒
+                  </span>
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-lg bg-white px-4 font-semibold text-black disabled:opacity-40"
+                    disabled={busy || disabled}
+                    onClick={() => void download()}
+                  >
+                    MP4をダウンロード
+                  </button>
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-lg border border-[#555] px-4"
+                    disabled={busy}
+                    onClick={() => dialog.current?.close()}
+                  >
+                    結果を閉じる
+                  </button>
+                </div>
+                <video
+                  src={output.file.url}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="max-h-[360px] w-[180px] max-w-full rounded-lg bg-black object-contain"
+                  aria-label="完成したMP4"
+                />
+              </div>
+            )}
+        </div>
+      </WorkspaceDialog>
+    </>
+  );
+}

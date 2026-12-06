@@ -5,9 +5,10 @@ import Account from "./Account";
 import Auth from "./Auth";
 import { Editor } from "../editor/Editor";
 import useLocalEdit from "../hooks/useLocalEdit";
-import Projects from "./Projects";
+import ProjectMenu from "./ProjectMenu";
 import Save from "./Save";
 import { useSaveEdit } from "../hooks/useSaveEdit";
+import Export from "./Export";
 
 export default function Reel() {
   const auth = useAuth();
@@ -24,16 +25,20 @@ export default function Reel() {
     editing.edit.savedRevision !== null &&
     editing.edit.savedRevision === editing.edit.revision;
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${!signup && !login ? "studio-shell" : ""}`}>
       <Account busy={blocked || saving.busy} logout={auth.logout} />
-      <div className="app-content max-w-[1580px] pt-[28px] px-[clamp(14px,3vw,44px)] pb-[60px] my-0 mx-auto">
+      <div
+        className={`app-content ${!signup && !login ? "studio-content" : ""}`}
+      >
         <div
           role="status"
           className="feedback grid gap-[8px]"
           aria-live="polite"
         >
           {auth.checking && <p>認証状態を確認中…</p>}
-          {auth.notice && <p>{auth.notice}</p>}
+          {auth.notice && (signup || login || auth.checking) && (
+            <p>{auth.notice}</p>
+          )}
           {auth.error && (
             <p className="error" role="alert">
               {auth.error}
@@ -77,21 +82,6 @@ export default function Reel() {
         )}
         {!auth.checking && !signup && !login && (
           <>
-            <div className="workspace-bar flex flex-wrap justify-between items-center gap-[16px] mt-[6px] mx-0 mb-[18px]">
-              <div>
-                <span className="overline text-[#b4a1ff] text-[11px] font-extrabold tracking-[.14em] uppercase mb-[10px]">
-                  REEL EDITOR / GUEST WORKSPACE
-                </span>
-                <h1>新しい動画</h1>
-              </div>
-              <span className="badge badge-neutral">
-                {user
-                  ? saved
-                    ? "ログイン中・保存済み"
-                    : "ログイン中・未保存"
-                  : "ゲスト・未保存"}
-              </span>
-            </div>
             {editing.error && (
               <p className="error" role="alert">
                 {editing.error}
@@ -115,32 +105,58 @@ export default function Reel() {
               files={editing.addFiles}
               blocked={editing.busy || saving.busy || blocked}
               isSaved={saved}
+              actions={
+                user ? (
+                  <>
+                    <ProjectMenu
+                      active={saving.active}
+                      blocked={blocked || editing.busy || saving.busy}
+                      onOpen={(id) => {
+                        if (blocked || editing.busy || saving.busy)
+                          return false;
+                        if (
+                          editing.edit.sources.length > 0 &&
+                          editing.edit.revision !==
+                            editing.edit.savedRevision &&
+                          !window.confirm(
+                            "未保存の編集を破棄してプロジェクトを開きますか？",
+                          )
+                        )
+                          return false;
+                        void saving.open(id);
+                        return true;
+                      }}
+                    />
+                    <Save save={saving} blocked={blocked || editing.busy} />
+                    <Export
+                      saving={saving}
+                      disabled={blocked || editing.busy || saving.busy}
+                    />
+                  </>
+                ) : undefined
+              }
+              feedback={
+                user ? (
+                  <>
+                    {(saving.note || auth.notice) && (
+                      <p role="status" className="studio-message">
+                        {saving.note || auth.notice}
+                      </p>
+                    )}
+                    {saving.error && (
+                      <p role="alert" className="studio-message studio-error">
+                        {saving.error}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="studio-message">
+                    {auth.notice && `${auth.notice}。`}
+                    ゲストの編集は未保存です。再読み込みすると失われます。
+                  </p>
+                )
+              }
             />
-            <p className="editor-footnote block text-[color:var(--muted)] text-[12px] mt-[14px] mx-[2px] mb-0">
-              {user
-                ? saved
-                  ? "このプロジェクトの編集内容は保存済みです。"
-                  : "保存するにはプロジェクトを開き、「保存する」を押してください。"
-                : "ゲストの編集は未保存です。ログイン画面を行き来しても保持されますが、再読み込みすると失われます。"}
-            </p>
-            {user && (
-              <>
-                <Save save={saving} blocked={blocked || editing.busy} />
-                <Projects
-                  onOpen={(id) => {
-                    if (
-                      editing.edit.sources.length > 0 &&
-                      editing.edit.revision !== editing.edit.savedRevision &&
-                      !window.confirm(
-                        "未保存の編集を破棄してプロジェクトを開きますか？",
-                      )
-                    )
-                      return;
-                    void saving.open(id);
-                  }}
-                />
-              </>
-            )}
           </>
         )}
       </div>

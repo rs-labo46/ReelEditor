@@ -149,7 +149,7 @@ function ClipFrames({ clip, source }: { clip: Clip; source: LocalSource }) {
   if (!frames.length)
     return (
       <div
-        className="grid h-[67px] place-items-center bg-[repeating-linear-gradient(90deg,#303030_0px,#303030_47px,#242424_47px,#242424_50px)]"
+        className="studio-clip-frame grid h-[67px] place-items-center bg-[repeating-linear-gradient(90deg,#303030_0px,#303030_47px,#242424_47px,#242424_50px)]"
         aria-hidden="true"
       >
         ▶
@@ -157,12 +157,12 @@ function ClipFrames({ clip, source }: { clip: Clip; source: LocalSource }) {
     );
   return (
     <div
-      className="flex h-[67px] w-full items-stretch overflow-hidden"
+      className="studio-clip-frame flex h-[67px] w-full items-stretch overflow-hidden"
       aria-hidden="true"
     >
       {frames.map((frame, index) => (
         <img
-          className="pointer-events-none h-[67px] min-w-0 flex-[1_1_0] object-cover"
+          className="studio-clip-frame pointer-events-none h-[67px] min-w-0 flex-[1_1_0] object-cover"
           src={frame}
           key={index}
           alt=""
@@ -364,14 +364,17 @@ export function Timeline({
       className="order-2 min-w-0 overflow-hidden rounded-xl border border-[#303030] bg-[#141414] md:order-3 md:col-span-2 md:rounded-2xl xl:order-3 xl:col-span-2"
       aria-label="編集タイムライン"
     >
-      <div className="flex items-center justify-between gap-3 px-3 pt-[11px] pb-[7px] md:px-4 md:pt-[14px] md:pb-[10px]">
-        <div>
-          <span className="text-[10px] font-extrabold tracking-[.13em] text-[#929292] leading-[1.5]">
+      <div className="studio-timeline-heading flex items-center justify-between gap-3 px-3 pt-[11px] pb-[7px] md:px-4 md:pt-[14px] md:pb-[10px]">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="studio-timeline-overline text-[10px] font-extrabold tracking-[.13em] text-[#929292] leading-[1.5]">
             TIMELINE
           </span>
           <h3 className="mt-[3px]! mb-0! text-sm! leading-[1.3] font-bold min-[360px]:text-base!">
             クリップ
           </h3>
+          <span className="whitespace-nowrap text-[11px] text-[#aaa]">
+            {edit.clips.length} / 3 場面
+          </span>
         </div>
         <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[#a9a9a9] min-[360px]:text-xs">
           <b className="font-bold text-white">{displaySeconds(safePosition)}</b>{" "}
@@ -381,12 +384,15 @@ export function Timeline({
 
       {/* 時間目盛りとサムネイルを横スクロールで編集する */}
       <div
-        className="max-w-full overflow-x-auto overscroll-x-contain px-3 pt-[6px] pb-4 [scrollbar-color:#434343_transparent] [scrollbar-width:thin] [touch-action:pan-x_pan-y] md:px-[17px]"
+        className="studio-timeline-scroll max-w-full overflow-x-auto overscroll-x-contain px-3 pt-[6px] pb-4 [scrollbar-color:#434343_transparent] [scrollbar-width:thin] [touch-action:pan-x_pan-y] md:px-[17px]"
         ref={scrollRef}
       >
-        <div className="relative min-h-[159px]" style={{ width: canvasWidth }}>
+        <div
+          className="studio-timeline-canvas relative min-h-[159px]"
+          style={{ width: canvasWidth }}
+        >
           <div
-            className="relative h-[37px] border-b border-[#383838] bg-[repeating-linear-gradient(to_right,transparent_0px,transparent_47px,#494949_47px,#494949_48px)]"
+            className="studio-timeline-ruler relative h-[37px] border-b border-[#383838] bg-[repeating-linear-gradient(to_right,transparent_0px,transparent_47px,#494949_47px,#494949_48px)]"
             aria-hidden="true"
           >
             {Array.from({ length: tickCount + 1 }, (_, index) => (
@@ -395,7 +401,7 @@ export function Timeline({
                 key={index}
                 style={{ left: index * PX_PER_SECOND }}
               >
-                <span className="absolute top-[18px] left-1 whitespace-nowrap text-[10px] tabular-nums text-[#a6a6a6]">
+                <span className="studio-timeline-tick absolute top-[18px] left-1 whitespace-nowrap text-[10px] tabular-nums text-[#a6a6a6]">
                   {index % 3 === 0
                     ? `00:${String(index).padStart(2, "0")}`
                     : ""}
@@ -406,7 +412,7 @@ export function Timeline({
           {/* 透明なRange入力でマウス・タッチ・キーボードによる再生位置変更を受け取る */}
           <input
             type="range"
-            className="absolute top-0 left-0 z-[4] m-0! h-[36px] cursor-crosshair opacity-0 focus-visible:opacity-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6]"
+            className="studio-timeline-seek absolute top-0 left-0 z-[4] m-0! h-[36px] cursor-crosshair opacity-0 focus-visible:opacity-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6]"
             aria-label="タイムラインの再生位置"
             aria-valuetext={`${displaySeconds(safePosition)}秒`}
             style={{ width: Math.max(1, (total / 1_000_000) * PX_PER_SECOND) }}
@@ -420,7 +426,7 @@ export function Timeline({
 
           <div
             ref={trackRef}
-            className="relative mt-[14px] flex h-[93px] items-stretch gap-px"
+            className="studio-clip-track relative mt-[14px] flex h-[93px] items-stretch gap-px"
           >
             {edit.clips.length > 0 ? (
               edit.clips.map((clip, index) => {
@@ -507,7 +513,7 @@ export function Timeline({
             )}
           </div>
           <div
-            className="pointer-events-none absolute top-[-4px] z-[5] h-[160px] w-[2px] bg-white shadow-[0_0_4px_#000a]"
+            className="studio-playhead pointer-events-none absolute top-[-4px] z-[5] h-[160px] w-[2px] bg-white shadow-[0_0_4px_#000a]"
             style={{ left: (safePosition / 1_000_000) * PX_PER_SECOND }}
             aria-hidden="true"
           >
@@ -518,7 +524,7 @@ export function Timeline({
 
       {/* 使用できる編集操作だけを下部ツールバーに並べる */}
       <div
-        className="flex max-w-full items-center gap-[6px] overflow-x-auto border-t border-[#303030] px-[9px] pt-2 pb-[5px] [scrollbar-color:#444_transparent] [scrollbar-width:thin] md:px-[14px] md:pt-[11px] md:pb-[7px]"
+        className="studio-edit-tools flex max-w-full items-center gap-[6px] overflow-x-auto border-t border-[#303030] px-[9px] pt-2 pb-[5px] [scrollbar-color:#444_transparent] [scrollbar-width:thin] md:px-[14px] md:pt-[11px] md:pb-[7px]"
         role="toolbar"
         aria-label="動画の編集操作"
       >
@@ -585,15 +591,12 @@ export function Timeline({
           </span>
           <span>画面位置</span>
         </button>
-        <span className="ml-auto whitespace-nowrap text-[11px] text-[#aaa]">
-          {edit.clips.length} / 3 場面
-        </span>
       </div>
       <p role="status" aria-live="polite" className="sr-only">
         {reorderNotice}
       </p>
-      <p className="px-3 pb-[10px] text-[11px]! text-[#959595]! md:px-[17px] md:pb-3">
-        目盛りで再生位置を動かし、クリップ右上の⠿をドラッグして並べ替えます。
+      <p className="studio-timeline-hint px-3 pb-[10px] text-[11px]! text-[#959595]! md:px-[17px] md:pb-3">
+        目盛りで再生位置を移動。⠿をドラッグして並べ替え。
       </p>
       {edit.clips.length > 0 && (total < MIN_US || total > MAX_US) && (
         <p className="mx-[15px]! mt-0! mb-3! rounded-lg bg-[#32271b] px-3 py-[9px] text-xs! text-[#ffd8a8]!">
