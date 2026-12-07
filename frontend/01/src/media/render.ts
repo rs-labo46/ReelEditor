@@ -1,8 +1,10 @@
 import type { ExportPlan, ExportResult } from "../export/types";
+
 import { renderArgs } from "../export/plan.ts";
 import { withEngine } from "./engine";
 import { checkPlayback, probe } from "./probe";
 import { inputOptions, readProbe, record } from "./metadata.ts";
+import { encodingProgress } from "../export/progress.ts";
 
 //ファイル名に使用できない制御文字を置換する。
 const invalidFilenameCharacters =
@@ -30,18 +32,34 @@ export async function render(
   name: string,
   signal: AbortSignal,
   note: (s: string) => void,
+  progress: (percent: number) => void = () => {},
 ): Promise<ExportResult> {
+  note("動画処理エンジンを準備しています");
+  progress(5);
   const timed = AbortSignal.any([signal, AbortSignal.timeout(175_000)]);
   const { blob, m } = await withEngine(timed, 165_000, async (ff) => {
+    note("元動画を読み込んでいます");
     for (const [i, src] of p.sources.entries()) {
       if (src.kind !== "local") throw new Error("元動画を取得してください");
       const bytes = new Uint8Array(await src.file.arrayBuffer());
       timed.throwIfAborted();
       await ff.writeFile(`input-${i}.mp4`, bytes);
+      progress(5 + Math.floor(((i + 1) / p.sources.length) * 10));
     }
     note("場面をつないでいます");
-    if ((await ff.exec(renderArgs(p))) !== 0)
-      throw new Error("MP4を作れませんでした。元動画を確認してください");
+    // progressの比率は入力と出力の長さが異なると正確でないため、timeを使う。
+    const onProgress = ({ time }: { time: number }) => {
+      if (!timed.aborted) progress(encodingProgress(time, p.frameCount));
+    };
+    ff.on("progress", onProgress);
+    try {
+      if ((await ff.exec(renderArgs(p))) !== 0)
+        throw new Error("MP4を作れませんでした。元動画を確認してください");
+    } finally {
+      // 検査時のFFmpeg実行ではゲージを更新しない。
+      ff.off("progress", onProgress);
+    }
+    progress(90);
     note("完成した動画を検査しています");
     const data = await ff.readFile("output.mp4");
     if (
@@ -98,11 +116,13 @@ export async function render(
     ) {
       throw new Error("完成したMP4を最後まで読み出せませんでした");
     }
+    progress(95);
     return { blob: new Blob([new Uint8Array(data)], { type: "video/mp4" }), m };
   });
   const url = URL.createObjectURL(blob);
   try {
     await checkPlayback(url, timed);
+    progress(98);
     return {
       blob,
       url,

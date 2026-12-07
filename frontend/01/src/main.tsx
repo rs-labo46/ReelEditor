@@ -14,6 +14,10 @@ async function main(): Promise<void> {
     // 認証APIなどのモック処理を読み込む
     const { handlers } = await import("./mocks/handlers");
 
+    // プロジェクト・素材・編集情報を復元してからMSWを起動する。
+    const { startMockPersistence } = await import("./mocks/persistence");
+    await startMockPersistence();
+
     // 使用するAPIハンドラーを登録
     network.configure({ handlers });
 

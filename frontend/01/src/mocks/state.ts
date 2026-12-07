@@ -61,7 +61,7 @@ export type MockSource = {
 
   upload_expires_at: string | null; //アップロードを完了できる期限
 
-  //動画ファイルの実データをメモリ上で保持する
+  //動画ファイルの実データを保持し、開発環境ではIndexedDBにも保存する
   //ArrayBufferはバイナリデータを扱うための型
   bytes: ArrayBuffer | null;
 };
@@ -73,6 +73,12 @@ export type MockClip = {
   end_us: number;
   crop_x: number; //縦画面へ合わせる際の切り抜き位置
   crop_y: number;
+};
+
+// 開発専用の認証情報。登録時のパスワードそのものは保存しない。
+export type MockAccount = {
+  user: MockUser;
+  credential: { kind: "demo" } | { kind: "hash"; salt: string; hash: string };
 };
 
 const SESSION_KEY = "reeleditor-mock-user";
@@ -124,7 +130,7 @@ export const mock = {
   user: restoredUser, //現在のユーザー情報
 
   //仮のアカウント一覧
-  accounts: new Map<string, { user: MockUser; password: string }>([
+  accounts: new Map<string, MockAccount>([
     [
       "demo@example.com",
       {
@@ -133,7 +139,7 @@ export const mock = {
           name: "デモ利用者",
           email: "demo@example.com",
         },
-        password: "password123",
+        credential: { kind: "demo" },
       },
     ],
   ]),
@@ -151,7 +157,9 @@ export const mock = {
   projects: new Map<string, MockProject>(),
 
   //プロジェクト作成などの重複リクエストを判定するためのキー情報
-  createKeys: new Map<string, string>(),
+  owners: new Map<string, string>(),
+  createRequests: new Map<string, { projectId: string; name: string }>(),
+  sourceRequests: new Map<string, { sourceID: string; name: string }>(),
 
   //動画素材一覧を保存する
   sources: new Map<string, MockSource>(),

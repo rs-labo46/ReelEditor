@@ -126,6 +126,46 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function savedEdit(): EditState {
+  return {
+    revision: 1,
+    savedRevision: 1,
+    sources: [
+      {
+        localId: "s1",
+        file: new File(["video"], "source.mp4", { type: "video/mp4" }),
+        url: "blob:source",
+        info: {
+          durationUs: 2_000_000,
+          width: 720,
+          height: 1280,
+          rotation: 0,
+          hasAudio: false,
+          sizeBytes: 5,
+          fpsNum: 30,
+          fpsDen: 1,
+          videoOriginUs: 0,
+          audioOffsetUs: null,
+          audioLayout: "none",
+          videoCodec: "h264",
+          audioCodec: null,
+          sampleAspectRatio: { num: 1, den: 1 },
+        },
+      },
+    ],
+    clips: [
+      {
+        id: "c1",
+        sourceId: "s1",
+        startUs: 0,
+        endUs: 2_000_000,
+        cropX: 5000,
+        cropY: 5000,
+      },
+    ],
+  };
+}
+
 describe("TOP画面の編集メニュー", () => {
   it("動画追加の入力欄は1か所だけで、操作を編集メニューへ配置する", () => {
     const { container } = render(
@@ -182,65 +222,71 @@ describe("TOP画面の編集メニュー", () => {
   });
 
   it("保存済み動画をボタンから書き出し、結果を閉じるとObject URLを解放する", async () => {
-    const edit: EditState = {
-      revision: 1,
-      savedRevision: 1,
-      sources: [
-        {
-          localId: "s1",
-          file: new File(["video"], "source.mp4", { type: "video/mp4" }),
-          url: "blob:source",
-          info: {
-            durationUs: 2_000_000,
-            width: 720,
-            height: 1280,
-            rotation: 0,
-            hasAudio: false,
-            sizeBytes: 5,
-            fpsNum: 30,
-            fpsDen: 1,
-            videoOriginUs: 0,
-            audioOffsetUs: null,
-            audioLayout: "none",
-            videoCodec: "h264",
-            audioCodec: null,
-            sampleAspectRatio: { num: 1, den: 1 },
-          },
-        },
-      ],
-      clips: [
-        {
-          id: "c1",
-          sourceId: "s1",
-          startUs: 0,
-          endUs: 2_000_000,
-          cropX: 5000,
-          cropY: 5000,
-        },
-      ],
-    };
+    const edit = savedEdit();
     useEditStore.getState().replaceEdit(edit);
-    vi.mocked(renderMP4).mockResolvedValue({
-      blob: new Blob(["mp4"]),
-      url: "blob:result",
-      filename: "reel.mp4",
-      sizeBytes: 3,
-      durationUs: 2_000_000,
-      width: 720,
-      height: 1280,
-      fps: 30,
-      hasAudio: false,
+    let finish: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
     });
+    vi.mocked(renderMP4).mockImplementation(
+      async (_plan, _name, _signal, note, progress) => {
+        note("場面をつないでいます");
+        progress?.(50);
+        progress?.(25); // 古い通知で逆戻りしない
+        await pending;
+        return {
+          blob: new Blob(["mp4"]),
+          url: "blob:result",
+          filename: "reel.mp4",
+          sizeBytes: 3,
+          durationUs: 2_000_000,
+          width: 720,
+          height: 1280,
+          fps: 30,
+          hasAudio: false,
+        };
+      },
+    );
     const { container } = render(<Export saving={saving()} disabled={false} />);
     fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
     expect(container.querySelector("dialog")?.open).toBe(true);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("progressbar").getAttribute("aria-valuenow"),
+      ).toBe("50"),
+    );
+    expect(
+      screen.queryByRole("button", { name: "MP4をダウンロード" }),
+    ).toBeNull();
+    finish();
     expect(
       await screen.findByRole("button", { name: "MP4をダウンロード" }),
     ).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
+      "100",
+    );
     expect(renderMP4).toHaveBeenCalledOnce();
     expect(detail).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "結果を閉じる" }));
     await waitFor(() => expect(revokeURL).toHaveBeenCalledWith("blob:result"));
     expect(container.querySelector("dialog")?.open).toBe(false);
+  });
+  it("設定ではゲージと処理中の文言を消してエラーだけを表示する", async () => {
+    useEditStore.getState().replaceEdit(savedEdit());
+    vi.mocked(getConfig).mockResolvedValue({
+      stage: 4,
+      min_password: 8,
+      storage_origin: "https://example.com",
+      saves: true,
+      reads: true,
+    });
+    render(<Export saving={saving()} disabled={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "書き出し機能はまだ利用できません",
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText("書き出し条件を確認しています…")).toBeNull();
+    expect(renderMP4).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,9 @@
-import { http, HttpResponse } from "msw/http";
+import { HttpResponse } from "msw/http";
+import { mockHttp as http } from "./persistence";
 import { mock, mockStage, projectView, type MockProject } from "./state";
 import { failure, input } from "./errors";
 
-//プロジェクトAPIモック。テスト用メモリデータ
-const owners = new Map<string, string>();
-const createRequests = new Map<string, { projectId: string; name: string }>();
+//プロジェクトの所有者・作成キーもMSWの永続化対象にする。
 const MAX_PROJECTS = 2;
 
 export function userId(request: Request): string | null {
@@ -17,13 +16,15 @@ export function csrfOK(request: Request): boolean {
   return request.headers.get("x-csrf-token") === mock.csrf;
 }
 function listFor(id: string): MockProject[] {
-  return [...mock.projects.values()].filter((p) => owners.get(p.id) === id);
+  return [...mock.projects.values()].filter(
+    (p) => mock.owners.get(p.id) === id,
+  );
 }
 export function projectFor(
   id: string,
   projectId: string,
 ): MockProject | undefined {
-  if (owners.get(projectId) !== id) return undefined;
+  if (mock.owners.get(projectId) !== id) return undefined;
   return mock.projects.get(projectId);
 }
 function cleanName(raw: unknown): string | null {
@@ -66,7 +67,7 @@ export const projectHandlers = [
       );
     }
     const requestKey = `${id}:${key}`;
-    const previous = createRequests.get(requestKey);
+    const previous = mock.createRequests.get(requestKey);
     if (previous) {
       if (previous.name !== name)
         return failure(
@@ -91,9 +92,9 @@ export const projectHandlers = [
       source_count: 0,
       clip_count: 0,
     };
-    owners.set(project.id, id);
+    mock.owners.set(project.id, id);
     mock.projects.set(project.id, project);
-    createRequests.set(requestKey, { projectId: project.id, name });
+    mock.createRequests.set(requestKey, { projectId: project.id, name });
     return HttpResponse.json(
       { project: projectView(project) },
       { status: 201 },
@@ -210,7 +211,7 @@ export const projectHandlers = [
     }
     //条件をすべて満たす場合だけ削除する
     mock.projects.delete(projectId);
-    owners.delete(projectId);
+    mock.owners.delete(projectId);
     mock.clips.delete(projectId);
     //成功時はレスポンス本文なしの204を返す
     return new HttpResponse(null, { status: 204 });

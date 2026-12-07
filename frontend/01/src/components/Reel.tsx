@@ -1,6 +1,8 @@
+import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import useStore from "../store";
+import { useEditStore } from "../store/edit";
 import Account from "./Account";
 import Auth from "./Auth";
 import { Editor } from "../editor/Editor";
@@ -9,6 +11,7 @@ import ProjectMenu from "./ProjectMenu";
 import Save from "./Save";
 import { useSaveEdit } from "../hooks/useSaveEdit";
 import Export from "./Export";
+import { lastProject } from "../hooks/lastProject";
 
 export default function Reel() {
   const auth = useAuth();
@@ -20,6 +23,33 @@ export default function Reel() {
   const signup = path === "/signup";
   const login = path === "/login";
   const blocked = auth.busy || auth.checking;
+  const restored = useRef(false);
+  // 初回の認証復元後だけ、同じ利用者の最後のプロジェクトを開く。
+  // ログイン・会員登録後や未保存のゲスト編集を自動的に上書きしない。
+  useEffect(() => {
+    if (auth.checking || restored.current) return;
+    restored.current = true;
+    if (!user || signup || login || auth.restoreError) return;
+    const id = lastProject(user.id);
+    if (!id) return;
+    void Promise.resolve().then(() => {
+      if (
+        useStore.getState().user?.id === user.id &&
+        useEditStore.getState().edit.sources.length === 0 &&
+        !saving.active &&
+        !editing.busy
+      )
+        return saving.open(id);
+    });
+  }, [
+    auth.checking,
+    auth.restoreError,
+    user,
+    signup,
+    login,
+    saving,
+    editing.busy,
+  ]);
   const saved =
     saving.active !== null &&
     editing.edit.savedRevision !== null &&
