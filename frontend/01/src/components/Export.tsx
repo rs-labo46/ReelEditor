@@ -23,6 +23,7 @@ export default function Export({ saving, disabled }: Props) {
   const [mode, setMode] = useState<"export" | "download" | null>(null);
   const busy = mode !== null;
   const [note, setNote] = useState("");
+  const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [output, setOutput] = useState<{
     file: ExportResult;
@@ -47,6 +48,7 @@ export default function Export({ saving, disabled }: Props) {
     if (fileRef.current) URL.revokeObjectURL(fileRef.current.url);
     fileRef.current = null;
     setOutput(null);
+    setProgress(0);
   };
   useEffect(
     () => () => {
@@ -65,13 +67,16 @@ export default function Export({ saving, disabled }: Props) {
     if (useStore.getState().user?.id !== user)
       throw new Error("ログイン状態が変わりました");
     const current = await detail(id);
+    if (useStore.getState().user?.id !== user)
+      throw new Error("ログイン状態が変わりました");
     if (current.project.version !== version)
       throw new Error("保存内容が更新されています。開き直してください");
   };
 
   //完成MP4を作り、検証してからプレビューへ渡す。
   const exportMP4 = async (): Promise<void> => {
-    if (busy || disabled || !userID || !origin || !saved) return;
+    if (controller.current || busy || disabled || !userID || !origin || !saved)
+      return;
     const snapshot: EditState = edit;
     const id = origin.id;
     const version = origin.version;
@@ -80,21 +85,30 @@ export default function Export({ saving, disabled }: Props) {
     controller.current = abort;
     setMode("export");
     setError("");
-    setNote("MP4を書き出しています…");
+    setNote("書き出し条件を確認しています…");
     clear();
     try {
       const cfg = await getConfig();
+      abort.signal.throwIfAborted();
       if (cfg.stage < 5) throw new Error("書き出し機能はまだ利用できません");
       checkEdit(snapshot, false);
       await checkAccess(id, version, owner);
+      abort.signal.throwIfAborted();
       const file = await render(
         createPlan(snapshot),
         origin.name,
         abort.signal,
-        setNote,
+        (message) => {
+          if (!abort.signal.aborted) setNote(message);
+        },
+        (percent) => {
+          if (!abort.signal.aborted && Number.isFinite(percent))
+            setProgress((prev) => Math.max(prev, Math.min(98, percent)));
+        },
       );
       try {
         abort.signal.throwIfAborted();
+        setNote("保存内容と認証状態を最終確認しています…");
         await checkAccess(id, version, owner);
         abort.signal.throwIfAborted();
         const now = useEditStore.getState().edit;
@@ -114,17 +128,21 @@ export default function Export({ saving, disabled }: Props) {
           user: owner,
           revision: snapshot.revision,
         });
+        setProgress(100);
         setNote("MP4が完成しました。確認してダウンロードしてください");
       } catch (cause) {
         URL.revokeObjectURL(file.url);
         throw cause;
       }
     } catch (cause: unknown) {
-      // 書き出し失敗時は進捗メッセージを消す
+      setProgress(0);
       setNote("");
-
       setError(
-        cause instanceof Error ? cause.message : "書き出しに失敗しました",
+        abort.signal.aborted
+          ? "書き出しを中断しました"
+          : cause instanceof Error
+            ? cause.message
+            : "書き出しに失敗しました",
       );
     } finally {
       if (controller.current === abort) controller.current = null;
@@ -144,6 +162,7 @@ export default function Export({ saving, disabled }: Props) {
       owner.revision !== edit.revision
     ) {
       clear();
+      setNote("");
       setError(
         "書き出したプロジェクトが変更されました。もう一度作成してください",
       );
@@ -172,6 +191,7 @@ export default function Export({ saving, disabled }: Props) {
       setNote("ダウンロードを開始しました");
     } catch (cause: unknown) {
       clear();
+      setNote("");
       setError(
         cause instanceof Error ? cause.message : "ダウンロードできませんでした",
       );
@@ -204,10 +224,37 @@ export default function Export({ saving, disabled }: Props) {
         dialog={dialog}
         title="MP4書き出し"
         busy={busy}
-        onClose={clear}
+        onClose={() => {
+          clear();
+          setNote("");
+          setError("");
+        }}
       >
         <div className="grid gap-3">
           <span className="text-xs text-[#aaa]">720 × 1280 / 30fps</span>
+          {(mode === "export" || output) && (
+            <div className="grid min-w-0 gap-2">
+              <div className="flex justify-between gap-2 text-xs text-[#ddd]">
+                <span>書き出し進捗（目安）</span>
+                <span className="tabular-nums font-semibold">
+                  {Math.floor(progress)}%
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="MP4書き出し進捗"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.floor(progress)}
+                className="h-3 w-full overflow-hidden rounded-full bg-[#33333f]"
+              >
+                <div
+                  className="h-full rounded-full bg-[#aa94ff] transition-[width] duration-300 motion-reduce:transition-none"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          )}
           {mode === "export" && (
             <button type="button" onClick={() => controller.current?.abort()}>
               書き出しを中断

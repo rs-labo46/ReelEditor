@@ -1,4 +1,6 @@
-import { http, HttpResponse } from "msw/http";
+import { HttpResponse } from "msw/http";
+import { mockHttp as http } from "./persistence";
+import { createCredential, verifyCredential } from "./credentials";
 import { mock, saveMockSession } from "./state";
 import { failure, input, scenario } from "./errors";
 
@@ -88,16 +90,17 @@ export const authHandlers = [
     }
 
     //新しいユーザーを作成する。nextUser++で連番を割り当てる
+    const credential = await createCredential(b.password);
     const user = {
       id: String(mock.nextUser++),
       name: b.name.trim(),
       email,
     };
 
-    //仮のアカウント一覧（Map）に保存する。※モックなのでパスワードを平文で保持している
+    //仮のアカウント一覧にソルト付きハッシュを保存する。
     mock.accounts.set(email, {
       user,
-      password: b.password,
+      credential,
     });
 
     mock.user = user; //作成したユーザーを現在のユーザーに設定
@@ -110,7 +113,7 @@ export const authHandlers = [
   }),
 
   //POST /api/login ログイン処理
-  http.post("/api/login", async ({ request }) => {
+  http.postRead("/api/login", async ({ request }) => {
     //CSRF Tokenが一致しなければ403
     if (!allowed(request)) {
       return failure(403, "CSRF_INVALID", "CSRF確認値が一致しません");
@@ -136,7 +139,12 @@ export const authHandlers = [
         : undefined;
 
     //認証失敗：アカウントが存在しない・パスワードが一致しない・アカウントが削除
-    if (!a || b?.password !== a.password || mock.deleting) {
+    if (
+      !a ||
+      typeof b?.password !== "string" ||
+      !(await verifyCredential(a.credential, b.password)) ||
+      mock.deleting
+    ) {
       return failure(401, "AUTH_FAILED", "ログインできません");
     }
 
@@ -148,7 +156,7 @@ export const authHandlers = [
   }),
 
   //POST /api/refresh ログイン状態の復元
-  http.post("/api/refresh", ({ request }) => {
+  http.postRead("/api/refresh", ({ request }) => {
     //CSRF Tokenを確認
     if (!allowed(request)) {
       return failure(403, "CSRF_INVALID", "CSRF確認値が一致しません");
@@ -180,7 +188,7 @@ export const authHandlers = [
   ),
 
   //POST /api/logout ログアウト処理
-  http.post("/api/logout", ({ request }) => {
+  http.postRead("/api/logout", ({ request }) => {
     //CSRF Tokenの確認
     if (!allowed(request)) {
       return failure(403, "CSRF_INVALID", "CSRF確認値が一致しません");

@@ -3,6 +3,7 @@ import { addSource, MAX_BYTES } from "../editor/edit";
 import type { EditState } from "../editor/types";
 import { probeLocalFile } from "../media/probe";
 import { useEditStore } from "../store/edit";
+import useStore from "../store";
 
 //ゲストの動画編集を管理し、動画の追加・検査・編集状態の更新を画面から使えるようにする
 export default function useLocalEdit() {
@@ -27,6 +28,16 @@ export default function useLocalEdit() {
     () => () => {
       op.current?.abort();
     },
+    [],
+  );
+
+  // ログアウト・利用者変更時に前の利用者の動画検査を中断する。
+  useEffect(
+    () =>
+      useStore.subscribe((next, previous) => {
+        if (previous.user && previous.user.id !== next.user?.id)
+          op.current?.abort();
+      }),
     [],
   );
 

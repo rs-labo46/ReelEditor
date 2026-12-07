@@ -7,6 +7,8 @@ import useStore from "../store";
 import { useEditStore } from "../store/edit";
 import type { EditState } from "../editor/types";
 import { useError } from "./useErrors";
+import { rememberProject, forgetProject } from "./lastProject";
+import { ApiError } from "../api/errors";
 
 //保存対象プロジェクトと非同期の保存・再編集処理を管理する。
 export function useSaveEdit() {
@@ -27,9 +29,17 @@ export function useSaveEdit() {
   const active =
     userId !== null && selected?.owner === userId ? selected : null;
   //ログイン状態が切り替わったら、古い認証状態での非同期処理を中断する。
-  useEffect(() => {
-    if (run.current) run.current.abort();
-  }, [userId]);
+  useEffect(
+    () =>
+      useStore.subscribe((next, previous) => {
+        if (next.user?.id === previous.user?.id) return;
+        run.current?.abort();
+        tickets.current.clear();
+        setSelected(null);
+        setNote("");
+      }),
+    [],
+  );
 
   //認証済みプロジェクトを開き、保存済みの編集データを再取得する。
   const open = async (projectID: string): Promise<void> => {
@@ -45,19 +55,28 @@ export function useSaveEdit() {
         throw new Error("再編集機能はまだ利用できません");
       const d = await detail(projectID);
       const next = await loadEdit(saveAPI, d, cfg.storage_origin, abort.signal);
-      abort.signal.throwIfAborted();
-      if (useStore.getState().user?.id !== userId)
-        throw new Error("ログイン状態が変わりました");
-      replaceEdit(next);
+      try {
+        abort.signal.throwIfAborted();
+        if (useStore.getState().user?.id !== userId)
+          throw new Error("ログイン状態が変わりました");
+        replaceEdit(next);
+      } catch (cause) {
+        for (const source of next.sources) URL.revokeObjectURL(source.url);
+        throw cause;
+      }
       setSelected({
         id: d.project.id,
         name: d.project.name,
         version: d.project.version,
         owner: userId,
       });
+      rememberProject(userId, d.project.id);
       setNote("保存済みの編集を開きました");
     } catch (cause: unknown) {
-      showError(cause, "読み込みに失敗しました");
+      setNote("");
+      if (cause instanceof ApiError && cause.status === 404)
+        forgetProject(userId, projectID);
+      if (!abort.signal.aborted) showError(cause, "読み込みに失敗しました");
     } finally {
       if (run.current === abort) run.current = null;
       setBusy(false);
@@ -110,6 +129,9 @@ export function useSaveEdit() {
           );
         }
       }
+      abort.signal.throwIfAborted();
+      if (useStore.getState().user?.id !== userId)
+        throw new Error("ログイン状態が変わりました");
       const now = useEditStore.getState().edit;
       //保存中に編集が進んだ場合は、保存済み版番号だけを元の編集番号に合わせる。
       replaceEdit({ ...now, savedRevision: before.revision });
@@ -122,7 +144,7 @@ export function useSaveEdit() {
       ]);
       setNote("編集内容を保存しました");
     } catch (cause: unknown) {
-      showError(cause, "保存に失敗しました");
+      if (!abort.signal.aborted) showError(cause, "保存に失敗しました");
     } finally {
       if (run.current === abort) run.current = null;
       setBusy(false);

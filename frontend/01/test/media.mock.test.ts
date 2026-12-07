@@ -80,7 +80,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("第4編：動画保存APIモック", () => {
+describe("動画保存APIモック", () => {
   it("保存枠予約は認証されていなければ401", async () => {
     const id = await create();
     mock.active = false;

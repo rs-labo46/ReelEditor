@@ -1,4 +1,5 @@
-import { http, HttpResponse } from "msw/http";
+import { HttpResponse } from "msw/http";
+import { mockHttp as http } from "./persistence";
 import { MAX_BYTES, MAX_US, MIN_US } from "../editor/edit";
 import type { ClipInput } from "../types/save";
 import { failure, input } from "./errors";
@@ -10,7 +11,6 @@ const links = new Map<
   string,
   { sourceID: string; kind: "upload" | "read"; expires: number }
 >();
-const requests = new Map<string, { sourceID: string; name: string }>();
 const expiresInMs = 5 * 60_000;
 
 //API応答から動画の実データと内部管理の情報を除外する。
@@ -99,7 +99,7 @@ export const mediaHandlers = [
       );
     }
     const key = `${id}:${projectID}:${body.request_key}`;
-    const old = requests.get(key);
+    const old = mock.sourceRequests.get(key);
     if (old) {
       if (old.name !== body.original_name)
         return failure(409, "IDEMPOTENCY_CONFLICT", "キーが重複しました");
@@ -151,7 +151,7 @@ export const mediaHandlers = [
       bytes: null,
     };
     mock.sources.set(sourceID, source);
-    requests.set(key, { sourceID, name: body.original_name });
+    mock.sourceRequests.set(key, { sourceID, name: body.original_name });
     return HttpResponse.json(
       {
         source: view(source),
@@ -234,7 +234,7 @@ export const mediaHandlers = [
     },
   ),
   //保存済み動画の読み込み用リンクを作成する。
-  http.post(
+  http.postRead(
     "/api/projects/:projectId/sources/:sourceId/read-url",
     ({ request, params }) => {
       if (!userId(request))
@@ -331,6 +331,7 @@ export const mediaHandlers = [
       )
         return failure(409, "SOURCE_IN_USE", "編集中の元動画は削除できません");
       source.delete_pending = true;
+      source.bytes = null; //削除受付済みの実データは開発用DBにも残さない。
       project.version = String(Number(project.version) + 1);
       project.updated_at = new Date().toISOString();
       return HttpResponse.json(
@@ -353,7 +354,12 @@ export const mediaHandlers = [
     if (bytes.byteLength < 1 || bytes.byteLength > MAX_BYTES)
       return failure(413, "SOURCE_TOO_LARGE", "25MB以下で送信してください");
     const used = [...mock.sources.values()]
-      .filter((s) => s.projectID === source.projectID && s.id !== sourceID)
+      .filter(
+        (s) =>
+          s.projectID === source.projectID &&
+          s.id !== sourceID &&
+          !s.delete_pending,
+      )
       .reduce((total, s) => total + (s.size_bytes ?? 0), 0);
     if (used + bytes.byteLength > 75_000_000)
       return failure(413, "STORAGE_LIMIT", "容量の上限を超えています");
