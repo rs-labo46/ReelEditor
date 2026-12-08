@@ -77,6 +77,7 @@ export type MockClip = {
 
 // 開発専用の認証情報。登録時のパスワードそのものは保存しない。
 export type MockAccount = {
+  deleting?: boolean; //第5編の保存データでは未設定。退会受付後にtrueにする。
   user: MockUser;
   credential: { kind: "demo" } | { kind: "hash"; salt: string; hash: string };
 };

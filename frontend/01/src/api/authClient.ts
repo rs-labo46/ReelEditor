@@ -133,3 +133,21 @@ export async function logoutAll(): Promise<void> {
     clearSession(true);
   });
 }
+
+//退会後にセッションを破棄して別タブも。
+export async function retire(password: string): Promise<void> {
+  await withAuthLock(async () => {
+    //他の認証操作との競合を防ぐ
+    //認証セッションを使用してAPI通信を行う
+    const response = await sessionHttp(
+      "/me",
+      "DELETE",
+      { password, confirm: true },
+      undefined,
+    );
+    if (record(response).status !== "deleting")
+      //退会が受理されたか確認
+      throw invalidResponse("退会受付を確認できません");
+    clearSession(true);
+  });
+}
