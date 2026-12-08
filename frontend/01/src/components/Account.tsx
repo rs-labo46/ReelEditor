@@ -1,9 +1,13 @@
 import { Link } from "react-router-dom";
 import useStore from "../store";
 
-type Props = { busy: boolean; logout: () => Promise<void> };
+type Props = {
+  busy: boolean;
+  logout: () => Promise<void>;
+  onRetire?: () => void;
+};
 
-export default function Account({ busy, logout }: Props) {
+export default function Account({ busy, logout, onRetire }: Props) {
   const user = useStore((s) => s.user);
   return (
     <header className="app-topbar top min-h-[74px] flex justify-between items-center flex-wrap gap-[14px] py-[14px] px-[clamp(18px,3vw,44px)] bg-[#12151c] border-b border-b-[color:var(--border)]">
@@ -33,21 +37,28 @@ export default function Account({ busy, logout }: Props) {
               >
                 {user.name.slice(0, 1)}
               </span>
-              <span className="studio-user-name" title={user.name}>
-                {user.name}
-              </span>
+              {user.name}
             </span>
             <button
               type="button"
               className="btn-quiet bg-transparent border-[color:var(--border)] text-[color:var(--muted)]"
               disabled={busy}
-              aria-label="全端末からログアウト"
               onClick={() => {
                 void logout();
               }}
             >
-              全端末ログアウト
+              全端末からログアウト
             </button>
+            {onRetire && (
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-red-800 px-3 text-sm text-red-200"
+                disabled={busy}
+                onClick={onRetire}
+              >
+                退会
+              </button>
+            )}
           </>
         ) : (
           <>

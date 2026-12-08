@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import useStore from "../store";
@@ -12,8 +12,10 @@ import Save from "./Save";
 import { useSaveEdit } from "../hooks/useSaveEdit";
 import Export from "./Export";
 import { lastProject } from "../hooks/lastProject";
+import Retirement from "./Retirement";
 
 export default function Reel() {
+  const [retiringOwner, setRetiringOwner] = useState<string | null>(null);
   const auth = useAuth();
   const editing = useLocalEdit();
   const saving = useSaveEdit();
@@ -56,7 +58,11 @@ export default function Reel() {
     editing.edit.savedRevision === editing.edit.revision;
   return (
     <main className={`app-shell ${!signup && !login ? "studio-shell" : ""}`}>
-      <Account busy={blocked || saving.busy} logout={auth.logout} />
+      <Account
+        busy={blocked || saving.busy}
+        logout={auth.logout}
+        onRetire={user ? () => setRetiringOwner(user.id) : undefined}
+      />
       <div
         className={`app-content ${!signup && !login ? "studio-content" : ""}`}
       >
@@ -110,85 +116,97 @@ export default function Reel() {
             </aside>
           </div>
         )}
-        {!auth.checking && !signup && !login && (
-          <>
-            {editing.error && (
-              <p className="error" role="alert">
-                {editing.error}
-              </p>
-            )}
-            {editing.busy && (
-              <p className="note">
-                動画検査中…{" "}
-                <button
-                  className="btn-quiet bg-transparent border-[color:var(--border)] text-[color:var(--muted)]"
-                  type="button"
-                  onClick={editing.cancel}
-                >
-                  動画検査を中断
-                </button>
-              </p>
-            )}
-            <Editor
-              edit={editing.edit}
-              apply={editing.apply}
-              files={editing.addFiles}
-              blocked={editing.busy || saving.busy || blocked}
-              isSaved={saved}
-              actions={
-                user ? (
-                  <>
-                    <ProjectMenu
-                      active={saving.active}
-                      blocked={blocked || editing.busy || saving.busy}
-                      onOpen={(id) => {
-                        if (blocked || editing.busy || saving.busy)
-                          return false;
-                        if (
-                          editing.edit.sources.length > 0 &&
-                          editing.edit.revision !==
-                            editing.edit.savedRevision &&
-                          !window.confirm(
-                            "未保存の編集を破棄してプロジェクトを開きますか？",
-                          )
-                        )
-                          return false;
-                        void saving.open(id);
-                        return true;
-                      }}
-                    />
-                    <Save save={saving} blocked={blocked || editing.busy} />
-                    <Export
-                      saving={saving}
-                      disabled={blocked || editing.busy || saving.busy}
-                    />
-                  </>
-                ) : undefined
-              }
-              feedback={
-                user ? (
-                  <>
-                    {(saving.note || auth.notice) && (
-                      <p role="status" className="studio-message">
-                        {saving.note || auth.notice}
-                      </p>
-                    )}
-                    {saving.error && (
-                      <p role="alert" className="studio-message studio-error">
-                        {saving.error}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="studio-message">
-                    {auth.notice && `${auth.notice}。`}
-                    ゲストの編集は未保存です。再読み込みすると失われます。
-                  </p>
-                )
-              }
-            />
-          </>
+        {!auth.checking && user && retiringOwner === user.id && (
+          <Retirement
+            onCancel={() => setRetiringOwner(null)}
+            onComplete={() => {
+              setRetiringOwner(null);
+              navigate("/", { replace: true });
+            }}
+          />
         )}
+        {!auth.checking &&
+          !signup &&
+          !login &&
+          !(user && retiringOwner === user.id) && (
+            <>
+              {editing.error && (
+                <p className="error" role="alert">
+                  {editing.error}
+                </p>
+              )}
+              {editing.busy && (
+                <p className="note">
+                  動画検査中…{" "}
+                  <button
+                    className="btn-quiet bg-transparent border-[color:var(--border)] text-[color:var(--muted)]"
+                    type="button"
+                    onClick={editing.cancel}
+                  >
+                    動画検査を中断
+                  </button>
+                </p>
+              )}
+              <Editor
+                edit={editing.edit}
+                apply={editing.apply}
+                files={editing.addFiles}
+                blocked={editing.busy || saving.busy || blocked}
+                isSaved={saved}
+                actions={
+                  user ? (
+                    <>
+                      <ProjectMenu
+                        active={saving.active}
+                        blocked={blocked || editing.busy || saving.busy}
+                        onOpen={(id) => {
+                          if (blocked || editing.busy || saving.busy)
+                            return false;
+                          if (
+                            editing.edit.sources.length > 0 &&
+                            editing.edit.revision !==
+                              editing.edit.savedRevision &&
+                            !window.confirm(
+                              "未保存の編集を破棄してプロジェクトを開きますか？",
+                            )
+                          )
+                            return false;
+                          void saving.open(id);
+                          return true;
+                        }}
+                      />
+                      <Save save={saving} blocked={blocked || editing.busy} />
+                      <Export
+                        saving={saving}
+                        disabled={blocked || editing.busy || saving.busy}
+                      />
+                    </>
+                  ) : undefined
+                }
+                feedback={
+                  user ? (
+                    <>
+                      {(saving.note || auth.notice) && (
+                        <p role="status" className="studio-message">
+                          {saving.note || auth.notice}
+                        </p>
+                      )}
+                      {saving.error && (
+                        <p role="alert" className="studio-message studio-error">
+                          {saving.error}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="studio-message">
+                      {auth.notice && `${auth.notice}。`}
+                      ゲストの編集は未保存です。再読み込みすると失われます。
+                    </p>
+                  )
+                }
+              />
+            </>
+          )}
       </div>
     </main>
   );

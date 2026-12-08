@@ -133,7 +133,7 @@ function reconcileSession(): void {
   //古いセッションのIDを新しく登録した別人へ割り当てない。
   if (mock.user) {
     const account = mock.accounts.get(mock.user.email);
-    if (!account || account.user.id !== mock.user.id) {
+    if (!account || account.deleting || account.user.id !== mock.user.id) {
       mock.user = null;
       mock.active = false;
       saveMockSession();

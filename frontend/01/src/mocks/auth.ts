@@ -1,7 +1,7 @@
 import { HttpResponse } from "msw/http";
 import { mockHttp as http } from "./persistence";
 import { createCredential, verifyCredential } from "./credentials";
-import { mock, saveMockSession } from "./state";
+import { mock, mockStage, saveMockSession } from "./state";
 import { failure, input, scenario } from "./errors";
 
 //認証成功時のレスポンスを生成
@@ -142,12 +142,13 @@ export const authHandlers = [
     if (
       !a ||
       typeof b?.password !== "string" ||
-      !(await verifyCredential(a.credential, b.password)) ||
-      mock.deleting
+      a.deleting ||
+      !(await verifyCredential(a.credential, b.password))
     ) {
       return failure(401, "AUTH_FAILED", "ログインできません");
     }
 
+    mock.deleting = false;
     mock.user = a.user; //認証成功したユーザーを保存
     mock.active = true; //ログイン済み状態にする
     saveMockSession();
@@ -207,5 +208,37 @@ export const authHandlers = [
     return new HttpResponse(null, {
       status: 204,
     });
+  }),
+  //退会受付。実DBとStorageの最終削除はバックエンドが担当する。
+  http.delete("/api/me", async ({ request }) => {
+    if (mockStage() < 6)
+      return failure(404, "NOT_FOUND", "退会機能は未公開です");
+    const user = mock.user;
+    if (!user || !authorized(request))
+      return failure(401, "AUTH_REQUIRED", "ログインが必要です");
+    if (!allowed(request))
+      return failure(403, "CSRF_INVALID", "CSRF確認値が一致しません");
+
+    const body = input(await request.json().catch(() => null));
+    if (
+      body?.confirm !== true ||
+      typeof body.password !== "string" ||
+      !body.password
+    )
+      return failure(400, "INVALID_INPUT", "退会の確認が必要です");
+
+    const account = mock.accounts.get(user.email.toLowerCase());
+    if (!account || account.user.id !== user.id || account.deleting)
+      return failure(401, "AUTH_REQUIRED", "ログインが必要です");
+    if (!(await verifyCredential(account.credential, body.password)))
+      return failure(401, "PASSWORD_MISMATCH", "パスワードが一致しません");
+
+    //この利用者の退会状態を保存し、現在のセッションを終了する。
+    account.deleting = true;
+    mock.deleting = true;
+    mock.active = false;
+    mock.user = null;
+    saveMockSession();
+    return HttpResponse.json({ status: "deleting" }, { status: 202 });
   }),
 ];
