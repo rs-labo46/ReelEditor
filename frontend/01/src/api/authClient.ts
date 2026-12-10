@@ -1,5 +1,6 @@
 import {
   acceptSession,
+  authHttp,
   checkEpoch,
   clearSession,
   csrfToken,
@@ -76,7 +77,7 @@ function authenticate(
     const epoch = sessionEpoch();
     const csrf = await csrfToken();
     checkEpoch(epoch);
-    const result = await http(path, "POST", { body, csrf });
+    const result = await authHttp(path, "POST", { body, csrf });
     //認証結果を検証
     const current = acceptSession(authView(result), epoch);
     notifySessionChanged();
@@ -102,7 +103,7 @@ export function restore(): Promise<User | null> {
       const csrf = await csrfToken();
       checkEpoch(epoch);
       return acceptSession(
-        authView(await http("/refresh", "POST", { csrf })),
+        authView(await authHttp("/refresh", "POST", { csrf })),
         epoch,
       );
     } catch (cause: unknown) {

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { retire } from "../api/authClient";
 import { useEditStore } from "../store/edit";
+import { useError } from "../hooks/useErrors";
 
 //退会を2段階で確認し、パスワードをサーバーへ送信する。
 export default function Retirement({
@@ -15,6 +16,7 @@ export default function Retirement({
   const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { switchErrorHandling } = useError();
   const [error, setError] = useState("");
   const client = useQueryClient();
 
@@ -33,9 +35,7 @@ export default function Retirement({
       onComplete();
     } catch (cause: unknown) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "退会を受け付けられませんでした",
+        await switchErrorHandling(cause, "退会を受け付けられませんでした"),
       );
     } finally {
       setBusy(false);

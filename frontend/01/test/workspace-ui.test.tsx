@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -54,6 +55,18 @@ const originalClose = Object.getOwnPropertyDescriptor(
   "close",
 );
 const revokeURL = vi.fn();
+
+function renderExport() {
+  const client = new QueryClient();
+  clients.push(client);
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <Export saving={saving()} disabled={false} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+}
 
 function saving(): ReturnType<typeof useSaveEdit> {
   return {
@@ -193,7 +206,9 @@ describe("TOP画面の編集メニュー", () => {
     clients.push(client);
     const { container } = render(
       <QueryClientProvider client={client}>
-        <ProjectMenu active={null} blocked={false} onOpen={onOpen} />
+        <MemoryRouter>
+          <ProjectMenu active={null} blocked={false} onOpen={onOpen} />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
     const dialog = container.querySelector("dialog");
@@ -213,7 +228,7 @@ describe("TOP画面の編集メニュー", () => {
   });
 
   it("未保存の編集内容ではMP4を書き出せない", () => {
-    const { container } = render(<Export saving={saving()} disabled={false} />);
+    const { container } = renderExport();
     expect(
       screen.getByRole("button", { name: "MP4を書き出す" }),
     ).toHaveProperty("disabled", true);
@@ -247,7 +262,7 @@ describe("TOP画面の編集メニュー", () => {
         };
       },
     );
-    const { container } = render(<Export saving={saving()} disabled={false} />);
+    const { container } = renderExport();
     fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
     expect(container.querySelector("dialog")?.open).toBe(true);
     await waitFor(() =>
@@ -280,7 +295,7 @@ describe("TOP画面の編集メニュー", () => {
       saves: true,
       reads: true,
     });
-    render(<Export saving={saving()} disabled={false} />);
+    renderExport();
     fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "書き出し機能はまだ利用できません",

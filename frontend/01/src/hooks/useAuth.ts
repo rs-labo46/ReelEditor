@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/authClient";
 import type { LoginInput, SignupInput } from "../types/auth";
@@ -21,7 +21,8 @@ type State = {
 //認証に必要な状態と操作
 export default function useAuth(): State {
   const client = useQueryClient();
-  const { error, clearError, showError } = useError();
+  const { switchErrorHandling } = useError();
+  const [error, setError] = useState("");
   const [checking, setChecking] = useState(true);
   const [restoreError, setRestoreError] = useState(false);
   const [notice, setNotice] = useState("");
@@ -65,10 +66,10 @@ export default function useAuth(): State {
     },
   });
 
-  const retry = useCallback(async (): Promise<void> => {
+  const retry = async (): Promise<void> => {
     setChecking(true);
     setRestoreError(false);
-    clearError();
+    setError("");
     try {
       // QueryClientを経由して取得し、重複したGETはQuery側でまとめる。
       await client.ensureQueryData({
@@ -81,27 +82,28 @@ export default function useAuth(): State {
       // API内でZustandが同期。ここではUserが消えても安全な状態にする。
     } catch (cause: unknown) {
       setRestoreError(true);
-      showError(cause);
+      setError(await switchErrorHandling(cause));
     } finally {
       setChecking(false);
     }
-  }, [client, clearError, showError]);
+  };
+  const restoreOnMount = useEffectEvent(retry);
 
   // マウント時に復元。Effect内から直接setStateせず非同期の継続で更新する。
   useEffect(() => {
-    void Promise.resolve().then(retry);
-  }, [retry]);
+    void Promise.resolve().then(() => restoreOnMount());
+  }, []);
 
   const run = async (action: () => Promise<unknown>): Promise<boolean> => {
     if (actionInFlight.current || checking) return false;
     actionInFlight.current = true;
-    clearError();
+    setError("");
     setNotice("");
     try {
       await action();
       return true;
     } catch (cause: unknown) {
-      showError(cause);
+      setError(await switchErrorHandling(cause));
       return false;
     } finally {
       actionInFlight.current = false;

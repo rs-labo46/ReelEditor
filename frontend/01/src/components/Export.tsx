@@ -10,6 +10,7 @@ import useStore from "../store";
 import { useEditStore } from "../store/edit";
 import type { useSaveEdit } from "../hooks/useSaveEdit";
 import WorkspaceDialog from "./WorkspaceDialog";
+import { useError } from "../hooks/useErrors";
 
 type Props = {
   saving: ReturnType<typeof useSaveEdit>;
@@ -24,6 +25,7 @@ export default function Export({ saving, disabled }: Props) {
   const busy = mode !== null;
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState(0);
+  const { switchErrorHandling } = useError();
   const [error, setError] = useState("");
   const [output, setOutput] = useState<{
     file: ExportResult;
@@ -137,13 +139,8 @@ export default function Export({ saving, disabled }: Props) {
     } catch (cause: unknown) {
       setProgress(0);
       setNote("");
-      setError(
-        abort.signal.aborted
-          ? "書き出しを中断しました"
-          : cause instanceof Error
-            ? cause.message
-            : "書き出しに失敗しました",
-      );
+      if (abort.signal.aborted) setError("書き出しを中断しました");
+      else setError(await switchErrorHandling(cause, "書き出しに失敗しました"));
     } finally {
       if (controller.current === abort) controller.current = null;
       setMode(null);
@@ -193,7 +190,7 @@ export default function Export({ saving, disabled }: Props) {
       clear();
       setNote("");
       setError(
-        cause instanceof Error ? cause.message : "ダウンロードできませんでした",
+        await switchErrorHandling(cause, "ダウンロードできませんでした"),
       );
     } finally {
       setMode(null);

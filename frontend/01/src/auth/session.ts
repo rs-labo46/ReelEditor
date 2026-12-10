@@ -1,4 +1,4 @@
-import { http, type Method } from "../api/client";
+import { http, type Method, type RequestOptions } from "../api/client";
 import { ApiError } from "../api/errors";
 import { invalidResponse, record, str } from "../api/parse";
 import useStore from "../store";
@@ -55,15 +55,15 @@ export function clearSession(broadcast: boolean): void {
 //ログイン成功時の認証情報を保持
 export function acceptSession(auth: AuthView, epoch: number): User {
   checkEpoch(epoch);
-  // 同じ利用者が再認証した場合も、以前の認証情報で始めた通信を無効にする。
+  //同じ利用者が再認証した場合も、以前の認証情報で始めた通信を無効にする。
   state.epoch++;
-  // Access Tokenをメモリ上に保存。
+  //Access Tokenをメモリ上に保存。
   state.session = {
     access: auth.access_token,
     expiresAt: Date.now() + auth.expires_in * 1000,
     user: auth.user,
   };
-  // ユーザー情報をZustandへ反映。
+  //ユーザー情報をZustandへ反映。
   useStore.getState().setUser(auth.user);
   return auth.user;
 }
@@ -98,16 +98,55 @@ export function restoreSession(
   return restoreInFlight;
 }
 
-//CSRFトークンを取得する。
+//拒否された確認値だけを破棄する。次の操作で新しい値を取得する。
+export function discardCsrfToken(rejected: string): void {
+  if (state.csrf === rejected) state.csrf = "";
+}
+
+// 複数のリクエストで同時に拒否されても、同じログイン状態なら取得を1回にまとめる。
+let pendingCsrf: { epoch: number; token: Promise<string> } | undefined;
+
 export async function csrfToken(): Promise<string> {
   if (state.csrf) return state.csrf;
   const epoch = sessionEpoch();
+  if (pendingCsrf?.epoch === epoch) return pendingCsrf.token;
+  const token = fetchCsrf(epoch);
+  pendingCsrf = { epoch, token };
+  try {
+    return await token;
+  } finally {
+    if (pendingCsrf?.token === token) pendingCsrf = undefined;
+  }
+}
+
+//CSRFトークンを取得する。
+async function fetchCsrf(epoch: number): Promise<string> {
   const token = str(record(await http("/csrf", "GET")).csrf_token);
   if (!/^[A-Za-z0-9_-]{43}$/.test(token))
     throw invalidResponse("CSRF確認値が不正です");
   checkEpoch(epoch);
   state.csrf = token;
   return token;
+}
+
+// 認証に関わる通信だけ、開始時のログイン状態をエラーに紐づける。
+export async function authHttp(
+  path: string,
+  method: Method,
+  options: RequestOptions,
+): Promise<unknown> {
+  const epoch = sessionEpoch();
+  try {
+    return await http(path, method, options);
+  } catch (cause: unknown) {
+    checkEpoch(epoch);
+    if (cause instanceof ApiError) {
+      cause.requestSession = { epoch, authenticated: Boolean(options.access) };
+      if (cause.status === 403 && cause.code === "CSRF_INVALID" && options.csrf)
+        discardCsrfToken(options.csrf);
+    }
+    throw cause;
+  }
 }
 
 export async function sessionHttp(
@@ -124,7 +163,7 @@ export async function sessionHttp(
   //csrfの確認
   const csrf = method === "GET" ? undefined : await csrfToken();
   checkEpoch(epoch);
-  const response = await http(path, method, {
+  const response = await authHttp(path, method, {
     body,
     access: session.access,
     csrf,

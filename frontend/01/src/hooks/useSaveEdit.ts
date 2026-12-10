@@ -6,9 +6,9 @@ import { loadEdit, saveEdit, sourceID, type Tickets } from "../media/save";
 import useStore from "../store";
 import { useEditStore } from "../store/edit";
 import type { EditState } from "../editor/types";
-import { useError } from "./useErrors";
 import { rememberProject, forgetProject } from "./lastProject";
 import { ApiError } from "../api/errors";
+import { useError } from "./useErrors";
 
 //保存対象プロジェクトと非同期の保存・再編集処理を管理する。
 export function useSaveEdit() {
@@ -23,7 +23,8 @@ export function useSaveEdit() {
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const { error, clearError, showError } = useError();
+  const { switchErrorHandling } = useError();
+  const [error, setError] = useState("");
   const run = useRef<AbortController | null>(null);
   const tickets = useRef<Tickets>(new Map());
   const active =
@@ -47,7 +48,7 @@ export function useSaveEdit() {
     const abort = new AbortController();
     run.current = abort;
     setBusy(true);
-    clearError();
+    setError("");
     setNote("保存済みの編集を読み込み中…");
     try {
       const cfg = await getConfig();
@@ -76,7 +77,8 @@ export function useSaveEdit() {
       setNote("");
       if (cause instanceof ApiError && cause.status === 404)
         forgetProject(userId, projectID);
-      if (!abort.signal.aborted) showError(cause, "読み込みに失敗しました");
+      if (!abort.signal.aborted)
+        setError(await switchErrorHandling(cause, "読み込みに失敗しました"));
     } finally {
       if (run.current === abort) run.current = null;
       setBusy(false);
@@ -89,7 +91,7 @@ export function useSaveEdit() {
     const abort = new AbortController();
     run.current = abort;
     setBusy(true);
-    clearError();
+    setError("");
     const before: EditState = useEditStore.getState().edit;
     try {
       const cfg = await getConfig();
@@ -144,7 +146,8 @@ export function useSaveEdit() {
       ]);
       setNote("編集内容を保存しました");
     } catch (cause: unknown) {
-      if (!abort.signal.aborted) showError(cause, "保存に失敗しました");
+      if (!abort.signal.aborted)
+        setError(await switchErrorHandling(cause, "保存に失敗しました"));
     } finally {
       if (run.current === abort) run.current = null;
       setBusy(false);

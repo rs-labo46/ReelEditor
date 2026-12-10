@@ -2,17 +2,35 @@ import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useStore from "../store";
 import * as project from "../api/projectClient";
+import { useError } from "./useErrors";
+
+// QueryとMutationに失敗を伝え、画面には共通フックが返したメッセージを表示する。
+function useProjectRequest() {
+  const { switchErrorHandling } = useError();
+  return async <T>(request: Promise<T>): Promise<T> => {
+    try {
+      return await request;
+    } catch (cause: unknown) {
+      const message = await switchErrorHandling(
+        cause,
+        "プロジェクト操作に失敗しました",
+      );
+      throw new Error(message, { cause });
+    }
+  };
+}
 
 // NewEcho形式：API通信はQuery/Mutation、表示・編集中の値はReact State
 // QueryKeyには利用者IDを入れ、別アカウントのキャッシュを共有しない。
 export function useProjects() {
+  const run = useProjectRequest();
   const userId = useStore((s) => s.user?.id ?? null);
   const client = useQueryClient();
   const requestKey = useRef<{ name: string; key: string } | null>(null);
 
   const projectsQuery = useQuery({
     queryKey: ["projects", userId],
-    queryFn: () => project.list(),
+    queryFn: () => run(project.list()),
     enabled: userId !== null,
     retry: false,
     staleTime: 15_000,
@@ -25,7 +43,7 @@ export function useProjects() {
       if (!requestKey.current || requestKey.current.name !== name) {
         requestKey.current = { name, key: crypto.randomUUID() };
       }
-      return project.create(name, requestKey.current.key);
+      return run(project.create(name, requestKey.current.key));
     },
     retry: false,
     onSuccess: async () => {
@@ -35,7 +53,7 @@ export function useProjects() {
   });
   const renameMutation = useMutation({
     mutationFn: (p: { id: string; version: string; name: string }) =>
-      project.rename(p.id, p.version, p.name),
+      run(project.rename(p.id, p.version, p.name)),
 
     retry: false,
 
@@ -55,7 +73,7 @@ export function useProjects() {
   });
   const removeMutation = useMutation({
     mutationFn: (p: { id: string; version: string }) =>
-      project.remove(p.id, p.version),
+      run(project.remove(p.id, p.version)),
 
     retry: false,
 
@@ -101,6 +119,7 @@ export function useProjects() {
 //選択したプロジェクトの詳細を取得するカスタムフック
 export function useProject(id: string | null) {
   //ログイン中のユーザーIDをZustandから取得
+  const run = useProjectRequest();
   const userId = useStore((s) => s.user?.id ?? null);
 
   return useQuery({
@@ -113,7 +132,7 @@ export function useProject(id: string | null) {
         throw new Error("プロジェクトが未選択です");
       }
 
-      return project.detail(id);
+      return run(project.detail(id));
     },
 
     //ログイン済みで対象が選択されている場合だけ取得する

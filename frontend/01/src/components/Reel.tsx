@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+
 import useAuth from "../hooks/useAuth";
 import useStore from "../store";
 import { useEditStore } from "../store/edit";
@@ -21,7 +22,8 @@ export default function Reel() {
   const saving = useSaveEdit();
   const user = useStore((s) => s.user);
   const navigate = useNavigate();
-  const path = useLocation().pathname;
+  const location = useLocation();
+  const path = location.pathname;
   const signup = path === "/signup";
   const login = path === "/login";
   const blocked = auth.busy || auth.checking;
@@ -71,6 +73,9 @@ export default function Reel() {
           className="feedback grid gap-[8px]"
           aria-live="polite"
         >
+          {login && !user && location.state?.sessionExpired === true && (
+            <p>ログイン状態を確認できません。もう一度ログインしてください。</p>
+          )}
           {auth.checking && <p>認証状態を確認中…</p>}
           {auth.notice && (signup || login || auth.checking) && (
             <p>{auth.notice}</p>

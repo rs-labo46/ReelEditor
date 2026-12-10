@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { MemoryRouter } from "react-router-dom";
 import {
   cleanup,
   fireEvent,
@@ -45,9 +46,11 @@ function renderProjects() {
   });
   clients.push(client);
   return render(
-    <QueryClientProvider client={client}>
-      <Projects />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <Projects />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 
