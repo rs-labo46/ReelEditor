@@ -1,4 +1,3 @@
-import { errorMessage } from "../hooks/useErrors";
 import { useState, type FormEvent } from "react";
 
 //一覧と詳細を取得するフックを使用する
@@ -64,7 +63,7 @@ export default function Projects({
       {error && (
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <p className="error" role="alert">
-            {errorMessage(error, "プロジェクト操作に失敗しました")}
+            {error.message}
           </p>
 
           <button
@@ -203,10 +202,7 @@ export default function Projects({
               {/*詳細取得エラーの表示*/}
               {selectedProject.error && (
                 <p role="alert" className="error">
-                  {errorMessage(
-                    selectedProject.error,
-                    "詳細の取得に失敗しました",
-                  )}
+                  {selectedProject.error.message}
                 </p>
               )}
 

@@ -5,7 +5,7 @@ import type { ErrorBody } from "../types/error";
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE" | "PUT";
 
-type RequestOptions = {
+export type RequestOptions = {
   body?: object;
   access?: string;
   csrf?: string;

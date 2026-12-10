@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import type { ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import axiosApi from "../src/api/axios";
+import {
+  acceptSession,
+  authHttp,
+  clearSession,
+  csrfToken,
+  sessionEpoch,
+  sessionHttp,
+} from "../src/auth/session";
+
+import useStore from "../src/store";
+import { useError } from "../src/hooks/useErrors";
+
+function login(id: string) {
+  acceptSession(
+    {
+      user: { id, name: id, email: id + "@example.com" },
+      token_type: "Bearer",
+      expires_in: 900,
+      access_token: "test-token",
+    },
+    sessionEpoch(),
+  );
+}
+
+function screen() {
+  const client = new QueryClient();
+  return renderHook(
+    () => {
+      const { switchErrorHandling } = useError();
+      return { handle: switchErrorHandling, path: useLocation().pathname };
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <MemoryRouter>
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        </MemoryRouter>
+      ),
+    },
+  );
+}
+
+function response(status: number, code: string) {
+  return { status, headers: {}, data: JSON.stringify({ code, message: code }) };
+}
+
+afterEach(() => {
+  cleanup();
+  clearSession(false);
+  vi.restoreAllMocks();
+});
+
+it("認証付きAPIの失効時にログインへ戻す", async () => {
+  login("1");
+  const ui = screen();
+  vi.spyOn(axiosApi, "request").mockResolvedValue(
+    response(401, "AUTH_REQUIRED"),
+  );
+  await act(async () => {
+    await sessionHttp("/projects", "GET").catch(ui.result.current.handle);
+  });
+  expect(ui.result.current.path).toBe("/login");
+  expect(useStore.getState().user).toBeNull();
+});
+
+it("退会のパスワード違いと公開APIの401は元の画面で表示する", async () => {
+  login("1");
+  const ui = screen();
+  const req = vi.spyOn(axiosApi, "request");
+  req.mockResolvedValueOnce(response(401, "PASSWORD_MISMATCH"));
+  expect(
+    await authHttp("/me", "DELETE", { access: "test-token" }).catch(
+      ui.result.current.handle,
+    ),
+  ).toBe("PASSWORD_MISMATCH");
+  req.mockResolvedValueOnce(response(401, "AUTH_REQUIRED"));
+  await authHttp("/refresh", "POST", {}).catch(ui.result.current.handle);
+  expect(ui.result.current.path).toBe("/");
+  expect(useStore.getState().user?.id).toBe("1");
+});
+
+it("前の利用者の401が遅れて届いても新しいログインを維持する", async () => {
+  login("1");
+  const ui = screen();
+  vi.spyOn(axiosApi, "request").mockImplementationOnce(async () => {
+    login("2");
+    return response(401, "AUTH_REQUIRED");
+  });
+  await sessionHttp("/projects", "GET").catch(ui.result.current.handle);
+  expect(ui.result.current.path).toBe("/");
+  expect(useStore.getState().user?.id).toBe("2");
+});
+
+it("CSRF拒否をフックに渡すと確認値を取得し直し、元のPOSTは一度だけ送る", async () => {
+  const ui = screen();
+  const req = vi.spyOn(axiosApi, "request");
+  const first = "a".repeat(43);
+  const next = "b".repeat(43);
+  req.mockResolvedValueOnce({
+    status: 200,
+    data: JSON.stringify({ csrf_token: first }),
+  });
+  const csrf = await csrfToken();
+  req.mockResolvedValueOnce(response(403, "CSRF_INVALID"));
+  req.mockResolvedValueOnce({
+    status: 200,
+    data: JSON.stringify({ csrf_token: next }),
+  });
+  const message = await authHttp("/signup", "POST", { csrf }).catch(
+    ui.result.current.handle,
+  );
+  expect(message).toContain("確認値を更新しました");
+  expect(await csrfToken()).toBe(next);
+  expect(
+    req.mock.calls.map(([options]) => [options.method, options.url]),
+  ).toEqual([
+    ["GET", "/csrf"],
+    ["POST", "/signup"],
+    ["GET", "/csrf"],
+  ]);
+});
+
+it("回数制限は確認番号付きで表示し、再送や画面遷移を行わない", async () => {
+  login("1");
+  const ui = screen();
+  const req = vi.spyOn(axiosApi, "request").mockResolvedValueOnce({
+    ...response(429, "RATE_LIMITED"),
+    headers: { "x-request-id": "demo-123" },
+  });
+  expect(
+    await sessionHttp("/projects", "GET").catch(ui.result.current.handle),
+  ).toBe("RATE_LIMITED（確認番号：demo-123）");
+  expect(req).toHaveBeenCalledTimes(1);
+  expect(ui.result.current.path).toBe("/");
+  expect(useStore.getState().user?.id).toBe("1");
+});
