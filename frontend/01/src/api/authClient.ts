@@ -137,7 +137,10 @@ export async function logoutAll(): Promise<void> {
 
 //退会後にセッションを破棄して別タブも。
 export async function retire(password: string): Promise<void> {
+  const epoch = sessionEpoch();
   await withAuthLock(async () => {
+    // ロックの待機中にログイン状態が変わった場合は、別の利用者を退会させない。
+    checkEpoch(epoch);
     //他の認証操作との競合を防ぐ
     //認証セッションを使用してAPI通信を行う
     const response = await sessionHttp(

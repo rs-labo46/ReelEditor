@@ -2,11 +2,12 @@
 import { MemoryRouter } from "react-router-dom";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import useAuth from "../src/hooks/useAuth";
 import useStore from "../src/store";
 import * as api from "../src/api/authClient";
+import * as errors from "../src/hooks/useErrors";
 
 // APIレスポンスとZustandへの反映を独立して確認する。
 // 本物のAccess Token/パスワードはテストのStateには保持しない。
@@ -33,6 +34,7 @@ function createWrapper() {
 }
 
 describe("useAuth", () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     vi.clearAllMocks();
     useStore.getState().setUser(null);
@@ -88,6 +90,53 @@ describe("useAuth", () => {
     });
     expect(result.current.error).toBe("ログインできません");
     expect(result.current.restoreError).toBe(false);
+    client.clear();
+  });
+
+  it("Mutation失敗時はonErrorだけで共通処理し、認証情報をvariablesに残さない", async () => {
+    const cause = new Error("認証エラー");
+    const handle = vi.fn(async () => "共通処理済み");
+    vi.spyOn(errors, "useError").mockReturnValue({
+      switchErrorHandling: handle,
+    });
+    vi.mocked(api.login).mockRejectedValueOnce(cause);
+    vi.mocked(api.signUp).mockRejectedValueOnce(cause);
+    vi.mocked(api.logoutAll).mockRejectedValueOnce(cause);
+    const { wrapper, client } = createWrapper();
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.checking).toBe(false));
+    await act(async () => {
+      expect(
+        await result.current.login({
+          email: "demo@example.com",
+          password: "wrong",
+        }),
+      ).toBe(false);
+    });
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBe("共通処理済み");
+    await act(async () => {
+      expect(
+        await result.current.signUp({
+          name: "demo",
+          email: "demo@example.com",
+          password: "wrong",
+        }),
+      ).toBe(false);
+    });
+    expect(handle).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await result.current.logout();
+    });
+    expect(handle).toHaveBeenCalledTimes(3);
+    expect(result.current.restoreError).toBe(false);
+    expect(client.getMutationCache().getAll()).toHaveLength(3);
+    expect(
+      client
+        .getMutationCache()
+        .getAll()
+        .every((m) => m.state.variables === undefined),
+    ).toBe(true);
     client.clear();
   });
 });

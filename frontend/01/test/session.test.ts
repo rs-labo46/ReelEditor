@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { restore } from "../src/api/authClient";
+import { restore, retire } from "../src/api/authClient";
 import { http } from "../src/api/client";
 import {
   acceptSession,
@@ -97,4 +97,25 @@ it("同じタブで同時にログインを復元するときは通信を共有�
   await expect(restore()).resolves.toEqual(auth.user);
   expect(http).toHaveBeenCalledTimes(2);
   expect(http).toHaveBeenNthCalledWith(2, "/refresh", "POST", { csrf });
+});
+
+it("退会の認証ロック待機中に利用者が変わった場合は退会APIを送信しない", async () => {
+  acceptSession(auth, sessionEpoch());
+  let release: () => void = () => {};
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal("navigator", {
+    locks: {
+      request: async (_name: string, action: () => Promise<unknown>) => {
+        await ready;
+        return action();
+      },
+    },
+  });
+  const pending = retire("password123");
+  acceptSession({ ...auth, user: { ...auth.user, id: "2" } }, sessionEpoch());
+  release();
+  await expect(pending).rejects.toMatchObject({ kind: "SESSION_CHANGED" });
+  expect(http).not.toHaveBeenCalled();
 });

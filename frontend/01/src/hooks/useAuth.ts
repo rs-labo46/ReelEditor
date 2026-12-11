@@ -27,6 +27,14 @@ export default function useAuth(): State {
   const [restoreError, setRestoreError] = useState(false);
   const [notice, setNotice] = useState("");
   const actionInFlight = useRef(false);
+  // パスワードをMutationのvariables（キャッシュ・Devtools）に残さない。
+  const signupInput = useRef<SignupInput | null>(null);
+  const loginInput = useRef<LoginInput | null>(null);
+
+  // 更新系APIの失敗時はonErrorから共通エラーフックを呼び出す。
+  const handleError = async (cause: unknown): Promise<void> => {
+    setError(await switchErrorHandling(cause));
+  };
 
   //サーバーの設定値。キャッシュするが認証トークンは保存しない。
   const configQuery = useQuery({
@@ -38,25 +46,41 @@ export default function useAuth(): State {
   });
   //ユーザーが実行する更新系API。自動再試行しない。
   const signUpMutation = useMutation({
-    mutationFn: (input: SignupInput) => api.signUp(input),
+    mutationFn: () => {
+      const input = signupInput.current;
+      signupInput.current = null;
+      if (!input) throw new Error("登録情報がありません");
+      return api.signUp(input);
+    },
+    // オフライン時に認証情報を保持して待機せず、通信結果を受け取る。
+    networkMode: "always",
     retry: false,
     onSuccess: () => {
       client.removeQueries({ queryKey: ["projects"] });
       client.removeQueries({ queryKey: ["project"] });
       setNotice("登録が完了し、自動ログインしました");
     },
+    onError: handleError,
   });
   const loginMutation = useMutation({
-    mutationFn: (input: LoginInput) => api.login(input),
+    mutationFn: () => {
+      const input = loginInput.current;
+      loginInput.current = null;
+      if (!input) throw new Error("ログイン情報がありません");
+      return api.login(input);
+    },
+    networkMode: "always",
     retry: false,
     onSuccess: () => {
       client.removeQueries({ queryKey: ["projects"] });
       client.removeQueries({ queryKey: ["project"] });
       setNotice("ログインしました");
     },
+    onError: handleError,
   });
   const logoutMutation = useMutation({
     mutationFn: () => api.logoutAll(),
+    networkMode: "always",
     retry: false,
     onSuccess: () => {
       // 別ユーザーへ前ユーザーのプロジェクト情報を見せない。
@@ -64,6 +88,7 @@ export default function useAuth(): State {
       client.removeQueries({ queryKey: ["project"] });
       setNotice("全端末からログアウトしました");
     },
+    onError: handleError,
   });
 
   const retry = async (): Promise<void> => {
@@ -102,10 +127,13 @@ export default function useAuth(): State {
     try {
       await action();
       return true;
-    } catch (cause: unknown) {
-      setError(await switchErrorHandling(cause));
+    } catch {
+      // mutateAsyncはonError実行後もrejectするため、ここでは失敗だけを返す。
+      // 共通エラー処理はonErrorで実行済み。重複して呼ばない。
       return false;
     } finally {
+      signupInput.current = null;
+      loginInput.current = null;
       actionInFlight.current = false;
     }
   };
@@ -120,8 +148,16 @@ export default function useAuth(): State {
     restoreError,
     notice,
     minPassword: configQuery.data?.min_password ?? 8,
-    signUp: (input) => run(() => signUpMutation.mutateAsync(input)),
-    login: (input) => run(() => loginMutation.mutateAsync(input)),
+    signUp: (input) =>
+      run(() => {
+        signupInput.current = input;
+        return signUpMutation.mutateAsync();
+      }),
+    login: (input) =>
+      run(() => {
+        loginInput.current = input;
+        return loginMutation.mutateAsync();
+      }),
     logout: async () => {
       await run(() => logoutMutation.mutateAsync());
     },

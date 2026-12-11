@@ -8,6 +8,7 @@ import { useProject, useProjects } from "../src/hooks/useProjects";
 import type { Project, ProjectList } from "../src/types/project";
 import * as project from "../src/api/projectClient";
 import useStore from "../src/store";
+import * as errors from "../src/hooks/useErrors";
 
 //APIの戻り値だけをモックし、React QueryとZustandの動作は本物を使用する。
 vi.mock("../src/api/projectClient", () => ({
@@ -74,6 +75,7 @@ afterEach(() => {
   clients.length = 0;
   useStore.getState().setUser(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("useProjects / useProject", () => {
@@ -178,5 +180,73 @@ describe("useProjects / useProject", () => {
     );
     expect(client.getQueryData(["projects", "1"])).toEqual(items);
     expect(project.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("作成・名前変更・削除の失敗をonErrorで一度ずつ処理し、成功後は消す", async () => {
+    const cause = new Error("APIエラー");
+    const handle = vi.fn(async () => "共通処理済み");
+    vi.spyOn(errors, "useError").mockReturnValue({
+      switchErrorHandling: handle,
+    });
+    vi.mocked(project.create).mockRejectedValueOnce(cause);
+    vi.mocked(project.rename).mockRejectedValueOnce(cause);
+    vi.mocked(project.remove).mockRejectedValueOnce(cause);
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useProjects(), { wrapper });
+    await waitFor(() => expect(result.current.items).toEqual(items));
+    await act(async () => {
+      await expect(result.current.create("旅行リール")).rejects.toBe(cause);
+    });
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(result.current.error?.message).toBe("共通処理済み");
+    await act(async () => {
+      await expect(result.current.rename("1", "1", "変更後")).rejects.toBe(
+        cause,
+      );
+    });
+    expect(handle).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await expect(result.current.remove("1", "1")).rejects.toBe(cause);
+    });
+    expect(handle).toHaveBeenCalledTimes(3);
+    expect(result.current.error?.message).toBe("共通処理済み");
+    await act(async () => {
+      await result.current.create("旅行リール");
+    });
+    expect(result.current.error).toBeNull();
+    expect(handle).toHaveBeenCalledTimes(3);
+  });
+
+  it("利用者変更後に以前のMutationのエラーを表示しない", async () => {
+    const handle = vi.fn(async () => "古いエラー");
+    vi.spyOn(errors, "useError").mockReturnValue({
+      switchErrorHandling: handle,
+    });
+    let reject: (cause: Error) => void = () => {};
+    vi.mocked(project.create).mockImplementationOnce(
+      () =>
+        new Promise<Project>((_, fail) => {
+          reject = fail;
+        }),
+    );
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useProjects(), { wrapper });
+    await waitFor(() => expect(result.current.items).toEqual(items));
+    let pending: Promise<unknown> = Promise.resolve();
+    act(() => {
+      pending = result.current.create("旅行リール").catch(() => {});
+    });
+    await waitFor(() => expect(project.create).toHaveBeenCalledTimes(1));
+    act(() => {
+      useStore
+        .getState()
+        .setUser({ id: "2", name: "利用者2", email: "two@example.com" });
+    });
+    await act(async () => {
+      reject(new Error("古いエラー"));
+      await pending;
+    });
+    expect(handle).not.toHaveBeenCalled();
+    expect(result.current.error).toBeNull();
   });
 });
