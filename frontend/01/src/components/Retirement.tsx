@@ -1,8 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { retire } from "../api/authClient";
-import { useEditStore } from "../store/edit";
-import { useError } from "../hooks/useErrors";
+import { useRetirement } from "../hooks/useRetirement";
 
 //退会を2段階で確認し、パスワードをサーバーへ送信する。
 export default function Retirement({
@@ -15,31 +12,15 @@ export default function Retirement({
   const [step, setStep] = useState<1 | 2>(1);
   const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const { switchErrorHandling } = useError();
-  const [error, setError] = useState("");
-  const client = useQueryClient();
+  const { busy, error, submit: retireAccount } = useRetirement(onComplete);
 
   //退会APIがリクエストを受理して返した場合だけログイン情報と端末内の編集を破棄する。
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (busy || !confirmed || !password) return;
-    setBusy(true);
-    setError("");
-    try {
-      await retire(password);
-      useEditStore.getState().resetEdit();
-      client.removeQueries({ queryKey: ["projects"] });
-      client.removeQueries({ queryKey: ["project"] });
-      setPassword("");
-      onComplete();
-    } catch (cause: unknown) {
-      setError(
-        await switchErrorHandling(cause, "退会を受け付けられませんでした"),
-      );
-    } finally {
-      setBusy(false);
-    }
+    // 退会APIの成功・失敗処理はuseRetirementへ委譲する。
+    const ok = await retireAccount(password);
+    if (ok) setPassword("");
   };
   return (
     <section
@@ -51,7 +32,7 @@ export default function Retirement({
       </div>
       <h2 className="text-xl font-bold">退会の確認（{step} / 2）</h2>
       <p className="rounded-lg border border-red-800 bg-red-950/60 p-3 text-sm leading-relaxed text-red-200">
-        退会を受け付けると認証は失効し、プロジェクトと元動画の削除が開始されます。受付後は取り消せません。実ファイルの削除完了には時間がかかります。
+        プロジェクトと元動画の削除が開始されます。受付後は取り消せません。実ファイルの削除完了には時間がかかります。
       </p>
       {step === 1 ? (
         <button
@@ -86,7 +67,7 @@ export default function Retirement({
               required
               className="mt-1"
             />
-            退会を取り消せず、削除処理が始まることを理解しました
+            削除処理が始まります
           </label>
           <button
             type="submit"
