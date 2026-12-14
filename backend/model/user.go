@@ -13,3 +13,28 @@ type User struct {
 	CreatedAt    time.Time  `json:"created_at" gorm:"not null;autoCreateTime:false"`
 	UpdatedAt    time.Time  `json:"updated_at" gorm:"not null;autoUpdateTime:false"`
 }
+
+// 入力用と返却用の型を分け、権限やハッシュをリクエストから受け取らない。
+type SignupInput struct {
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type LoginInput struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type UserResponse struct {
+	ID    uint64 `json:"id,string"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+type Session struct {
+	UserID  uint64
+	Version uint64
+}
+
+func (u User) Response() UserResponse { return UserResponse{u.ID, u.Name, u.Email} }
