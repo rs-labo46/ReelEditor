@@ -105,6 +105,32 @@ afterEach(() => {
 });
 
 describe("編集ツールとドラッグ並べ替え", () => {
+  it("素材一覧を開閉しても動画選択欄を重複させない", () => {
+    const { container } = render(
+      <Editor
+        edit={exampleEdit()}
+        apply={vi.fn()}
+        files={vi.fn()}
+        blocked={false}
+        isSaved={false}
+      />,
+    );
+    const toggle = screen.getByRole("button", { name: "素材一覧 1/3" });
+    const media = screen.getByRole("complementary", { name: "動画素材" });
+    const list = document.getElementById(
+      toggle.getAttribute("aria-controls") ?? "",
+    );
+    expect(list).not.toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(media.getAttribute("data-expanded")).toBe("true");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(media.getAttribute("data-expanded")).toBe("false");
+    expect(container.querySelectorAll('input[type="file"]')).toHaveLength(1);
+  });
+
   it("固定パネルを表示せず、切り出しボタンで設定を開閉できる", () => {
     const edit = exampleEdit();
     render(
