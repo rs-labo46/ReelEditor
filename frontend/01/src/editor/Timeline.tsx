@@ -14,6 +14,7 @@ import {
 
 import type { Clip, EditState, LocalSource } from "./types";
 import { displaySeconds } from "./display";
+import { dragPreview, type ClipBounds } from "./drag";
 
 //1秒を96pxとして表示し、時間目盛りとクリップ幅を一致させる
 const PX_PER_SECOND = 96;
@@ -40,8 +41,20 @@ type DragGesture = {
   startX: number;
   startY: number;
   from: number;
-  to: number;
   moved: boolean;
+  trackLeft: number;
+  bounds: ClipBounds[];
+  clips: readonly Clip[];
+};
+
+// ドラッグ中だけ使用する表示用の状態。編集データには保存しない。
+type DragPreview = {
+  id: string;
+  from: number;
+  to: number;
+  offset: number;
+  shift: number;
+  clips: readonly Clip[];
 };
 
 //シーク操作が完了するか失敗するまで待ち、一定時間で打ち切る
@@ -204,9 +217,9 @@ export function Timeline({
   const scrollRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragGesture | null>(null);
-  const [dragging, setDragging] = useState<{ id: string; to: number } | null>(
-    null,
-  );
+  const [dragging, setDragging] = useState<DragPreview | null>(null);
+  // ドラッグ中に他の操作で編集内容が変わった場合、古い位置を表示しない。
+  const preview = !blocked && dragging?.clips === edit.clips ? dragging : null;
   const [reorderNotice, setReorderNotice] = useState("");
   const total = totalUs(edit.clips);
   const safePosition = Math.max(0, Math.min(total, positionUs));
@@ -225,22 +238,21 @@ export function Timeline({
     atCursor.atUs < atCursor.clip.endUs &&
     edit.clips.length < 3;
 
-  //表示中のクリップから、ポインターに最も近い移動先を求める
-  const dropIndex = (clientX: number): number => {
-    const nodes =
-      trackRef.current?.querySelectorAll<HTMLElement>("[data-clip-index]");
-    if (!nodes?.length) return 0;
-    let best = 0;
-    let distance = Number.POSITIVE_INFINITY;
-    nodes.forEach((node, index) => {
-      const rect = node.getBoundingClientRect();
-      const nextDistance = Math.abs(clientX - (rect.left + rect.width / 2));
-      if (nextDistance < distance) {
-        distance = nextDistance;
-        best = index;
-      }
-    });
-    return best;
+  // スクロールによるタイムラインの移動もドラッグ距離に反映する。
+  const previewAt = (gesture: DragGesture, clientX: number) => {
+    const trackLeft =
+      trackRef.current?.getBoundingClientRect().left ?? gesture.trackLeft;
+    const delta = clientX - gesture.startX + gesture.trackLeft - trackLeft;
+    return dragPreview(gesture.bounds, gesture.from, delta);
+  };
+
+  // DOMの順番は変更せず、CSSのtransformでクリップを移動させる。
+  const offsetAt = (index: number): number => {
+    if (!preview) return 0;
+    if (index === preview.from) return preview.offset;
+    if (preview.from < index && index <= preview.to) return preview.shift;
+    if (preview.to <= index && index < preview.from) return preview.shift;
+    return 0;
   };
 
   //既存のmoveClipを利用し、並べ替え後の先頭位置へ再生位置も合わせる
@@ -265,11 +277,22 @@ export function Timeline({
   ) => {
     if (
       blocked ||
+      dragRef.current !== null ||
       edit.clips.length < 2 ||
       !event.isPrimary ||
       event.button !== 0
     )
       return;
+    const track = trackRef.current;
+    if (!track) return;
+    // ドラッグ開始時の位置を保存する。移動中のtransformは計測に含めない。
+    const trackLeft = track.getBoundingClientRect().left;
+    const nodes = track.querySelectorAll<HTMLElement>("[data-clip-index]");
+    if (nodes.length !== edit.clips.length) return;
+    const bounds = Array.from(nodes, (node) => {
+      const rect = node.getBoundingClientRect();
+      return { left: rect.left - trackLeft, right: rect.right - trackLeft };
+    });
     event.preventDefault();
     dragRef.current = {
       id,
@@ -277,17 +300,24 @@ export function Timeline({
       startX: event.clientX,
       startY: event.clientY,
       from,
-      to: from,
       moved: false,
+      trackLeft,
+      bounds,
+      clips: edit.clips,
     };
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    setDragging({ id, to: from });
   };
 
-  //移動先の枠を表示し、画面端では横スクロールさせる
+  // クリップをポインターに追従させ、周囲をスライドさせる。画面端では横スクロールする。
   const moveDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const gesture = dragRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId || blocked) return;
+    if (
+      !gesture ||
+      gesture.pointerId !== event.pointerId ||
+      blocked ||
+      gesture.clips !== edit.clips
+    )
+      return;
     if (
       !gesture.moved &&
       Math.hypot(
@@ -303,8 +333,12 @@ export function Timeline({
       if (event.clientX < rect.left + 36) view.scrollLeft -= 18;
       else if (event.clientX > rect.right - 36) view.scrollLeft += 18;
     }
-    gesture.to = dropIndex(event.clientX);
-    setDragging({ id: gesture.id, to: gesture.to });
+    setDragging({
+      id: gesture.id,
+      from: gesture.from,
+      clips: gesture.clips,
+      ...previewAt(gesture, event.clientX),
+    });
   };
 
   //指を離した時点で一度だけ並べ替えを確定する
@@ -319,7 +353,10 @@ export function Timeline({
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    if (commit && gesture.moved) reorder(gesture.id, gesture.to);
+    // 中断や他の編集による変更があれば、古いドラッグ結果を確定しない。
+    if (commit && gesture.moved && !blocked && gesture.clips === edit.clips) {
+      reorder(gesture.id, previewAt(gesture, event.clientX).to);
+    }
   };
 
   //キーボードでも同じ並べ替えを利用できるようにする
@@ -328,7 +365,11 @@ export function Timeline({
     id: string,
     index: number,
   ) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (
+      dragRef.current ||
+      (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+    )
+      return;
     event.preventDefault();
     reorder(
       id,
@@ -440,8 +481,14 @@ export function Timeline({
                   <div
                     key={clip.id}
                     data-clip-index={index}
-                    className={`relative isolate min-w-0 shrink-0 rounded-[4px] border-2 border-[#404040] bg-[#262626] transition-[opacity,border-color] ${selected === clip.id ? "z-[2] border-[#f7d455]" : ""} ${dragging?.id === clip.id ? "opacity-60" : ""} ${dragging?.to === index ? "outline-2 outline-offset-[3px] outline-[#0095f6]" : ""}`}
-                    style={{ width: (durationUs / 1_000_000) * PX_PER_SECOND }}
+                    className={`relative isolate min-w-0 shrink-0 rounded-[4px] border-2 border-[#404040] bg-[#262626] ${selected === clip.id ? "z-[2] border-[#f7d455]" : ""} ${preview?.id === clip.id ? "z-[8]! opacity-90 shadow-lg" : preview ? "motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out" : "transition-[opacity,border-color]"}`}
+                    style={{
+                      width: (durationUs / 1_000_000) * PX_PER_SECOND,
+                      // ドラッグ中のみ位置を変える。確定後は通常のDOM順で表示する。
+                      transform: preview
+                        ? `translateX(${offsetAt(index)}px)`
+                        : undefined,
+                    }}
                   >
                     <button
                       type="button"
