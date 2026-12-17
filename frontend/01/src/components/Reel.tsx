@@ -107,7 +107,7 @@ export default function Reel() {
               onSuccess={() => navigate("/", { replace: true })}
             />
             <aside
-              className="auth-visual min-h-[375px] p-[30px] rounded-[18px] border border-[#393149] grid place-items-center gap-[15px]"
+              className="auth-visual min-h-[375px] p-[30px] rounded-[18px] border border-[#d6d9de] grid place-items-center gap-[15px]"
               aria-hidden="true"
             >
               <div className="mini-phone">

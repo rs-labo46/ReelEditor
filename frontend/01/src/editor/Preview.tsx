@@ -390,30 +390,30 @@ function PreviewPlayer({
 
   return (
     <section
-      className="studio-preview-panel w-full min-w-0 rounded-xl border border-[#303030] bg-[#101010] px-[11px] py-[10px] md:rounded-2xl md:px-4 md:py-[14px]"
+      className="studio-preview-panel w-full min-w-0 rounded-xl border border-[#d6d9de] bg-[#ffffff] px-[11px] py-[10px] md:rounded-2xl md:px-4 md:py-[14px]"
       aria-label="縦画面の試し再生"
     >
       <div className="studio-preview-heading flex items-center justify-between pb-[7px] md:pb-[10px]">
-        <span className="text-[10px] font-extrabold tracking-[.13em] text-[#929292] leading-[1.5]">
+        <span className="text-[10px] font-extrabold tracking-[.13em] text-[#525a66] leading-[1.5]">
           PREVIEW
         </span>
-        <span className="rounded-full border border-[#3d3d3d] px-[10px] py-1 text-[10px] font-bold text-[#ddd]">
+        <span className="rounded-full border border-[#d6d9de] px-[10px] py-1 text-[10px] font-bold text-[#374151]">
           9:16
         </span>
       </div>
       {/* 2つの動画要素を重ね、クリップ切り替え時の画面更新を抑える */}
-      <div className="studio-preview-stage flex min-h-0 items-center justify-center overflow-hidden rounded-xl bg-[#050505] py-[6px] md:py-2">
+      <div className="studio-preview-stage flex min-h-0 items-center justify-center overflow-hidden rounded-xl bg-[#e9ebef] py-[6px] md:py-2">
         <div className="studio-preview-frame relative isolate aspect-[9/16] overflow-hidden rounded-[7px] bg-black">
           {edit.clips.length === 0 && (
-            <div className="studio-preview-empty absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[linear-gradient(160deg,#262626,#050505_72%)] p-[17px] text-center text-[#e6e6e6]">
+            <div className="studio-preview-empty absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[linear-gradient(160deg,#ffffff,#e5e7eb_72%)] p-[17px] text-center text-[#374151]">
               <span
-                className="grid size-[54px] place-items-center rounded-2xl border border-[#494949] text-[30px]"
+                className="grid size-[54px] place-items-center rounded-2xl border border-[#a1a7b0] text-[30px]"
                 aria-hidden="true"
               >
                 ▣
               </span>
               <strong className="text-sm font-bold">プレビュー</strong>
-              <small className="text-[11px]! leading-[1.6] text-[#aaa]!">
+              <small className="text-[11px]! leading-[1.6] text-[#525a66]!">
                 9:16のプレビューがここに表示されます
               </small>
             </div>
@@ -438,7 +438,7 @@ function PreviewPlayer({
       <div className="studio-preview-controls mt-[9px] grid grid-cols-[minmax(85px,105px)_minmax(0,1fr)_42px] items-center gap-[5px] min-[360px]:gap-[10px] md:mt-3">
         <button
           type="button"
-          className="inline-flex min-h-[44px] items-center justify-center gap-[7px] rounded-full! border-0! bg-white! px-1! py-[9px]! text-[11px]! font-extrabold! text-[#0b0b0b]! hover:enabled:bg-[#eee]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]! min-[360px]:text-xs!"
+          className="inline-flex min-h-[44px] items-center justify-center gap-[7px] rounded-full! border-0! bg-[#334155]! px-1! py-[9px]! text-[11px]! font-extrabold! text-white! hover:enabled:bg-[#1e293b]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]! min-[360px]:text-xs!"
           disabled={blocked || !total}
           onClick={() => {
             if (playing) stop("一時停止");
@@ -452,18 +452,18 @@ function PreviewPlayer({
           {playing ? "一時停止" : "再生"}
         </button>
         <div
-          className="flex min-w-0 flex-col items-center whitespace-nowrap text-[11px] tabular-nums text-[#f5f5f5] min-[360px]:text-xs"
+          className="flex min-w-0 flex-col items-center whitespace-nowrap text-[11px] tabular-nums text-[#20242b] min-[360px]:text-xs"
           role="status"
           aria-live="polite"
         >
           <span>
             {displaySeconds(shown)} / {displaySeconds(total)} 秒
           </span>
-          <small className="text-[10px]! text-[#a8a8a8]!">{message}</small>
+          <small className="text-[10px]! text-[#525a66]!">{message}</small>
         </div>
         <button
           type="button"
-          className="min-h-[44px] rounded-full! border! border-[#363636]! bg-[#202020]! p-0! text-[23px]! text-white! hover:enabled:bg-[#303030]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
+          className="min-h-[44px] rounded-full! border! border-[#a1a7b0]! bg-[#f6f7f9]! p-0! text-[23px]! text-[#20242b]! hover:enabled:bg-[#e9ebef]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]!"
           disabled={blocked || !total || playing}
           onClick={() => void play(true)}
           aria-label="最初から再生"

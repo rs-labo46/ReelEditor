@@ -56,7 +56,7 @@ export function Editor({
 
   return (
     <section
-      className="studio-editor box-border w-full min-w-0 rounded-xl border border-[#292929] bg-[#080808] text-[#f9f9f9] [&_*]:box-border"
+      className="studio-editor box-border w-full min-w-0 rounded-xl border border-[#d6d9de] bg-[#f3f4f6] text-[#20242b] [&_*]:box-border"
       aria-label="リール動画の編集ワークスペース"
     >
       <header className="studio-toolbar" role="group" aria-label="編集メニュー">
@@ -82,13 +82,13 @@ export function Editor({
       >
         {/* 素材はユーザーの端末内に保持し、ゲストではBackendへ送らない */}
         <aside
-          className="studio-media min-w-0 rounded-xl border border-[#303030] bg-[#141414] p-3"
+          className="studio-media min-w-0 rounded-xl border border-[#d6d9de] bg-[#ffffff] p-3"
           aria-label="動画素材"
           data-expanded={mediaOpen}
         >
           <div className="studio-media-heading flex items-center justify-between gap-[10px]">
             <h3 className="m-0! text-base! font-extrabold!">動画素材</h3>
-            <span className="shrink-0 whitespace-nowrap text-[11px] font-bold text-[#a8a8a8]">
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-bold text-[#525a66]">
               {edit.sources.length} / 3
             </span>
             {edit.sources.length > 0 && (
@@ -104,21 +104,21 @@ export function Editor({
               </button>
             )}
           </div>
-          <p className="studio-media-help mt-[7px]! mb-[10px]! text-xs! text-[#a8a8a8]! md:mb-[14px]!">
+          <p className="studio-media-help mt-[7px]! mb-[10px]! text-xs! text-[#525a66]! md:mb-[14px]!">
             端末内のMP4を追加できます。
           </p>
           <label
-            className={`studio-media-picker group flex! min-h-[65px] cursor-pointer! flex-wrap items-center justify-start gap-3 rounded-[14px] border! border-dashed! border-[#535353]! bg-[#202020]! px-3 py-[10px] text-left! text-white! focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-[#0095f6] hover:border-[#aaa]! hover:bg-[#262626]! md:min-h-[65px] md:justify-start md:px-3 md:py-[10px] ${blocked || edit.sources.length >= 3 ? "pointer-events-none cursor-not-allowed! opacity-50" : ""}`}
+            className={`studio-media-picker group flex! min-h-[65px] cursor-pointer! flex-wrap items-center justify-start gap-3 rounded-[14px] border! border-dashed! border-[#8a929d]! bg-[#f6f7f9]! px-3 py-[10px] text-left! text-[#20242b]! focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-[#2563eb] hover:border-[#626b77]! hover:bg-[#e9ebef]! md:min-h-[65px] md:justify-start md:px-3 md:py-[10px] ${blocked || edit.sources.length >= 3 ? "pointer-events-none cursor-not-allowed! opacity-50" : ""}`}
           >
             <span
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-[22px] font-medium text-[#111] md:h-[38px] md:w-[38px] md:text-[26px]"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#334155] text-[22px] font-medium text-white md:h-[38px] md:w-[38px] md:text-[26px]"
               aria-hidden="true"
             >
               ＋
             </span>
             <span className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-bold">動画を追加</strong>
-              <small className="whitespace-normal text-[10px]! font-medium text-[#bababa]!">
+              <small className="whitespace-normal text-[10px]! font-medium text-[#525a66]!">
                 MP4 · 最大25MB / 60秒
               </small>
             </span>
@@ -147,11 +147,11 @@ export function Editor({
             >
               {edit.sources.map((source, index) => (
                 <li
-                  className="grid grid-cols-[34px_minmax(0,1fr)] gap-[8px] border-t border-[#2a2a2a] py-2"
+                  className="grid grid-cols-[34px_minmax(0,1fr)] gap-[8px] border-t border-[#d6d9de] py-2"
                   key={source.localId}
                 >
                   <span
-                    className="grid size-[34px] place-items-center rounded-[10px] bg-[#303030] text-[11px] font-bold text-[#e7e7e7]"
+                    className="grid size-[34px] place-items-center rounded-[10px] bg-[#e9ebef] text-[11px] font-bold text-[#374151]"
                     aria-hidden="true"
                   >
                     {String(index + 1).padStart(2, "0")}
@@ -163,13 +163,13 @@ export function Editor({
                     >
                       {source.file.name}
                     </strong>
-                    <small className="text-[11px]! text-[#a8a8a8]!">
+                    <small className="text-[11px]! text-[#525a66]!">
                       {displaySeconds(source.info.durationUs)}秒 ·{" "}
                       {source.info.hasAudio ? "音声あり" : "音声なし"}
                     </small>
                     <div className="mt-[3px] flex flex-wrap gap-[7px]">
                       <button
-                        className="min-h-[44px] rounded-[11px]! border! border-[#484848]! bg-[#303030]! px-[10px]! py-2! text-[11px]! text-white! hover:enabled:bg-[#414141]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
+                        className="min-h-[44px] rounded-[11px]! border! border-[#a1a7b0]! bg-[#e9ebef]! px-[10px]! py-2! text-[11px]! text-[#20242b]! hover:enabled:bg-[#dde1e7]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]!"
                         type="button"
                         disabled={blocked || edit.clips.length >= 3}
                         onClick={() => {
@@ -182,7 +182,7 @@ export function Editor({
                       </button>
                       <button
                         type="button"
-                        className="min-h-[44px] rounded-[11px]! border! border-transparent! bg-transparent! px-[10px]! py-2! text-[11px]! text-[#bbb]! hover:enabled:bg-[#303030]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
+                        className="min-h-[44px] rounded-[11px]! border! border-transparent! bg-transparent! px-[10px]! py-2! text-[11px]! text-[#525a66]! hover:enabled:bg-[#e9ebef]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]!"
                         disabled={blocked}
                         onClick={() => {
                           if (
@@ -207,7 +207,7 @@ export function Editor({
               ))}
             </ul>
           ) : (
-            <p className="studio-media-empty px-1 py-6 text-center text-xs! text-[#828282]!">
+            <p className="studio-media-empty px-1 py-6 text-center text-xs! text-[#626b77]!">
               追加した素材はここに表示されます。
             </p>
           )}

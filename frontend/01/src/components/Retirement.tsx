@@ -24,14 +24,14 @@ export default function Retirement({
   };
   return (
     <section
-      className="mx-auto my-6 grid w-full max-w-[560px] gap-4 rounded-xl border border-[#773742] bg-[#211419] p-4 text-white sm:p-6"
+      className="mx-auto my-6 grid w-full max-w-[560px] gap-4 rounded-xl border border-[#e2a4ad] bg-[#ffffff] p-4 text-[#20242b] sm:p-6"
       aria-label="退会の手続き"
     >
-      <div className="text-xs font-bold tracking-wider text-red-200">
+      <div className="text-xs font-bold tracking-wider text-red-800">
         ACCOUNT / WITHDRAWAL
       </div>
       <h2 className="text-xl font-bold">退会の確認（{step} / 2）</h2>
-      <p className="rounded-lg border border-red-800 bg-red-950/60 p-3 text-sm leading-relaxed text-red-200">
+      <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm leading-relaxed text-red-800">
         プロジェクトと元動画の削除が開始されます。受付後は取り消せません。実ファイルの削除完了には時間がかかります。
       </p>
       {step === 1 ? (
@@ -39,7 +39,7 @@ export default function Retirement({
           type="button"
           disabled={busy}
           onClick={() => setStep(2)}
-          className="min-h-11 rounded-lg bg-red-700 px-4 font-semibold text-white"
+          className="min-h-11 rounded-lg bg-red-700! border-red-700! px-4 font-semibold text-white! hover:enabled:bg-red-800!"
         >
           パスワード確認へ進む
         </button>
@@ -55,7 +55,7 @@ export default function Retirement({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={busy}
-              className="min-h-11 w-full rounded-lg border border-[#65444d] bg-[#150c10] px-3 text-white"
+              className="min-h-11 w-full rounded-lg border border-[#a1a7b0] bg-white px-3 text-[#20242b]"
             />
           </label>
           <label className="flex items-start gap-3 text-sm">
@@ -71,7 +71,7 @@ export default function Retirement({
           </label>
           <button
             type="submit"
-            className="min-h-11 rounded-lg bg-red-700 px-4 font-semibold text-white disabled:opacity-40"
+            className="min-h-11 rounded-lg bg-red-700! border-red-700! px-4 font-semibold text-white! hover:enabled:bg-red-800! disabled:opacity-40"
             disabled={!confirmed || !password || busy}
           >
             退会を確定する
@@ -79,7 +79,7 @@ export default function Retirement({
         </form>
       )}
       {error && (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-red-800">
           {error}
         </p>
       )}
@@ -87,7 +87,7 @@ export default function Retirement({
         type="button"
         disabled={busy}
         onClick={onCancel}
-        className="min-h-11 rounded-lg border border-[#754b56] px-4"
+        className="min-h-11 rounded-lg border border-[#a1a7b0] px-4"
       >
         キャンセルして編集へ戻る
       </button>

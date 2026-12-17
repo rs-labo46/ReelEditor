@@ -26,7 +26,7 @@ export default function WorkspaceDialog({
       }}
       onClose={onClose}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-[#343434] px-4 py-3">
+      <div className="flex items-center justify-between gap-3 border-b border-[#d6d9de] px-4 py-3">
         <h2 className="m-0 text-base font-bold">{title}</h2>
         <button
           type="button"
