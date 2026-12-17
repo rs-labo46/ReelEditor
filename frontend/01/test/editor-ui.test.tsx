@@ -247,6 +247,89 @@ describe("編集ツールとドラッグ並べ替え", () => {
     expect(changed.clips.map((clip) => clip.id)).toEqual(["c2", "c1"]);
   });
 
+  it("ドラッグ中はクリップが追従し、隣が移動しても編集データを確定しない", () => {
+    const edit = exampleEdit();
+    const apply = vi.fn();
+    render(
+      <Timeline
+        edit={edit}
+        selected="c1"
+        positionUs={0}
+        blocked={false}
+        apply={apply}
+        onSelect={vi.fn()}
+        onSeek={vi.fn()}
+        onOpenTool={vi.fn()}
+        openTool={null}
+      />,
+    );
+    const handle = screen.getByRole("button", {
+      name: "場面1をドラッグして並べ替え",
+    });
+    const first = handle.closest<HTMLElement>("[data-clip-index]");
+    const second = screen
+      .getByRole("button", { name: "場面2をドラッグして並べ替え" })
+      .closest<HTMLElement>("[data-clip-index]");
+    fireEvent.pointerDown(handle, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      clientX: 220,
+      clientY: 20,
+    });
+    // 8px未満はクリックの誤操作として扱う。
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 224, clientY: 20 });
+    expect(first?.style.transform).toBe("");
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 270, clientY: 20 });
+    expect(first?.style.transform).toBe("translateX(50px)");
+    expect(second?.style.transform).toBe("translateX(0px)");
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 350, clientY: 20 });
+    expect(first?.style.transform).toBe("translateX(130px)");
+    expect(second?.style.transform).toBe("translateX(-240px)");
+    expect(apply).not.toHaveBeenCalled();
+    // 一時的な表示を元に戻せることも確認する。
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 270, clientY: 20 });
+    expect(second?.style.transform).toBe("translateX(0px)");
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 270, clientY: 20 });
+    expect(first?.style.transform).toBe("");
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("左方向へのドラッグを中断したら表示だけ戻して並べ替えない", () => {
+    const apply = vi.fn();
+    render(
+      <Timeline
+        edit={exampleEdit()}
+        selected="c2"
+        positionUs={0}
+        blocked={false}
+        apply={apply}
+        onSelect={vi.fn()}
+        onSeek={vi.fn()}
+        onOpenTool={vi.fn()}
+        openTool={null}
+      />,
+    );
+    const handle = screen.getByRole("button", {
+      name: "場面2をドラッグして並べ替え",
+    });
+    const first = screen
+      .getByRole("button", { name: "場面1をドラッグして並べ替え" })
+      .closest<HTMLElement>("[data-clip-index]");
+    fireEvent.pointerDown(handle, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      clientX: 460,
+      clientY: 20,
+    });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 330, clientY: 20 });
+    expect(first?.style.transform).toBe("translateX(240px)");
+    fireEvent.pointerCancel(handle, { pointerId: 1 });
+    expect(first?.style.transform).toBe("");
+    expect(apply).not.toHaveBeenCalled();
+  });
+
   it("キーボードの右矢印でも同じ並べ替えができる", () => {
     const edit = exampleEdit();
     const apply = vi.fn();
