@@ -162,7 +162,7 @@ function ClipFrames({ clip, source }: { clip: Clip; source: LocalSource }) {
   if (!frames.length)
     return (
       <div
-        className="studio-clip-frame grid h-[67px] place-items-center bg-[repeating-linear-gradient(90deg,#303030_0px,#303030_47px,#242424_47px,#242424_50px)]"
+        className="studio-clip-frame grid h-[67px] place-items-center bg-[repeating-linear-gradient(90deg,#d6d9de_0px,#d6d9de_47px,#dde1e7_47px,#dde1e7_50px)]"
         aria-hidden="true"
       >
         ▶
@@ -402,30 +402,32 @@ export function Timeline({
 
   return (
     <section
-      className="order-2 min-w-0 overflow-hidden rounded-xl border border-[#303030] bg-[#141414] md:order-3 md:col-span-2 md:rounded-2xl xl:order-3 xl:col-span-2"
+      className="order-2 min-w-0 overflow-hidden rounded-xl border border-[#d6d9de] bg-[#ffffff] md:order-3 md:col-span-2 md:rounded-2xl xl:order-3 xl:col-span-2"
       aria-label="編集タイムライン"
     >
       <div className="studio-timeline-heading flex items-center justify-between gap-3 px-3 pt-[11px] pb-[7px] md:px-4 md:pt-[14px] md:pb-[10px]">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="studio-timeline-overline text-[10px] font-extrabold tracking-[.13em] text-[#929292] leading-[1.5]">
+          <span className="studio-timeline-overline text-[10px] font-extrabold tracking-[.13em] text-[#525a66] leading-[1.5]">
             TIMELINE
           </span>
           <h3 className="mt-[3px]! mb-0! text-sm! leading-[1.3] font-bold min-[360px]:text-base!">
             クリップ
           </h3>
-          <span className="whitespace-nowrap text-[11px] text-[#aaa]">
+          <span className="whitespace-nowrap text-[11px] text-[#525a66]">
             {edit.clips.length} / 3 場面
           </span>
         </div>
-        <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[#a9a9a9] min-[360px]:text-xs">
-          <b className="font-bold text-white">{displaySeconds(safePosition)}</b>{" "}
+        <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[#525a66] min-[360px]:text-xs">
+          <b className="font-bold text-[#20242b]">
+            {displaySeconds(safePosition)}
+          </b>{" "}
           / {displaySeconds(total)} 秒
         </span>
       </div>
 
       {/* 時間目盛りとサムネイルを横スクロールで編集する */}
       <div
-        className="studio-timeline-scroll max-w-full overflow-x-auto overscroll-x-contain px-3 pt-[6px] pb-4 [scrollbar-color:#434343_transparent] [scrollbar-width:thin] [touch-action:pan-x_pan-y] md:px-[17px]"
+        className="studio-timeline-scroll max-w-full overflow-x-auto overscroll-x-contain px-3 pt-[6px] pb-4 [scrollbar-color:#a1a7b0_transparent] [scrollbar-width:thin] [touch-action:pan-x_pan-y] md:px-[17px]"
         ref={scrollRef}
       >
         <div
@@ -433,16 +435,16 @@ export function Timeline({
           style={{ width: canvasWidth }}
         >
           <div
-            className="studio-timeline-ruler relative h-[37px] border-b border-[#383838] bg-[repeating-linear-gradient(to_right,transparent_0px,transparent_47px,#494949_47px,#494949_48px)]"
+            className="studio-timeline-ruler relative h-[37px] border-b border-[#d6d9de] bg-[repeating-linear-gradient(to_right,transparent_0px,transparent_47px,#d6d9de_47px,#d6d9de_48px)]"
             aria-hidden="true"
           >
             {Array.from({ length: tickCount + 1 }, (_, index) => (
               <div
-                className="absolute top-0 h-[13px] w-px bg-[#818181]"
+                className="absolute top-0 h-[13px] w-px bg-[#626b77]"
                 key={index}
                 style={{ left: index * PX_PER_SECOND }}
               >
-                <span className="studio-timeline-tick absolute top-[18px] left-1 whitespace-nowrap text-[10px] tabular-nums text-[#a6a6a6]">
+                <span className="studio-timeline-tick absolute top-[18px] left-1 whitespace-nowrap text-[10px] tabular-nums text-[#525a66]">
                   {index % 3 === 0
                     ? `00:${String(index).padStart(2, "0")}`
                     : ""}
@@ -453,7 +455,7 @@ export function Timeline({
           {/* 透明なRange入力でマウス・タッチ・キーボードによる再生位置変更を受け取る */}
           <input
             type="range"
-            className="studio-timeline-seek absolute top-0 left-0 z-[4] m-0! h-[36px] cursor-crosshair opacity-0 focus-visible:opacity-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6]"
+            className="studio-timeline-seek absolute top-0 left-0 z-[4] m-0! h-[36px] cursor-crosshair opacity-0 focus-visible:opacity-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb]"
             aria-label="タイムラインの再生位置"
             aria-valuetext={`${displaySeconds(safePosition)}秒`}
             style={{ width: Math.max(1, (total / 1_000_000) * PX_PER_SECOND) }}
@@ -481,7 +483,7 @@ export function Timeline({
                   <div
                     key={clip.id}
                     data-clip-index={index}
-                    className={`relative isolate min-w-0 shrink-0 rounded-[4px] border-2 border-[#404040] bg-[#262626] ${selected === clip.id ? "z-[2] border-[#f7d455]" : ""} ${preview?.id === clip.id ? "z-[8]! opacity-90 shadow-lg" : preview ? "motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out" : "transition-[opacity,border-color]"}`}
+                    className={`relative isolate min-w-0 shrink-0 rounded-[4px] border-2 bg-[#e9ebef] ${selected === clip.id ? "z-[2] border-[#2563eb]" : "border-[#a1a7b0]"} ${preview?.id === clip.id ? "z-[8]! opacity-90 shadow-lg" : preview ? "motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out" : "transition-[opacity,border-color]"}`}
                     style={{
                       width: (durationUs / 1_000_000) * PX_PER_SECOND,
                       // ドラッグ中のみ位置を変える。確定後は通常のDOM順で表示する。
@@ -492,21 +494,21 @@ export function Timeline({
                   >
                     <button
                       type="button"
-                      className="block! h-full! w-full! overflow-hidden! rounded-[2px]! border-0! bg-transparent! p-0! text-left! text-white! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6] disabled:opacity-40!"
+                      className="block! h-full! w-full! overflow-hidden! rounded-[2px]! border-0! bg-transparent! p-0! text-left! text-[#20242b]! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] disabled:opacity-40!"
                       aria-label={`場面${index + 1}：${source.file.name}、${displaySeconds(durationUs)}秒`}
                       aria-pressed={selected === clip.id}
                       disabled={blocked}
                       onClick={() => onSelect(clip.id, startUs)}
                     >
-                      {/* 選択中のクリップは黄色い縁とトリムハンドルを表示する */}
+                      {/* 選択中のクリップは青色の縁とトリムハンドルを表示する */}
                       {selected === clip.id && (
                         <>
                           <span
-                            className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#f7d455] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#403216] after:content-[''] left-0 rounded-l-sm"
+                            className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#2563eb] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#ffffff] after:content-[''] left-0 rounded-l-sm"
                             aria-hidden="true"
                           />
                           <span
-                            className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#f7d455] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#403216] after:content-[''] right-0 rounded-r-sm"
+                            className="pointer-events-none absolute top-0 z-[3] h-full w-2 bg-[#2563eb] after:absolute after:top-[32%] after:left-[3px] after:h-[28%] after:w-[2px] after:rounded-[5px] after:bg-[#ffffff] after:content-[''] right-0 rounded-r-sm"
                             aria-hidden="true"
                           />
                         </>
@@ -516,7 +518,7 @@ export function Timeline({
                         clip={clip}
                         source={source}
                       />
-                      <span className="flex h-[22px] items-center justify-between gap-[6px] whitespace-nowrap bg-[#222] px-[6px] text-[10px] text-[#eaeaea]">
+                      <span className="flex h-[22px] items-center justify-between gap-[6px] whitespace-nowrap bg-[#f1f3f5] px-[6px] text-[10px] text-[#20242b]">
                         <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                           {source.file.name}
                         </span>
@@ -545,7 +547,7 @@ export function Timeline({
                         onKeyDown={(event) =>
                           reorderWithKeyboard(event, clip.id, index)
                         }
-                        className="absolute top-[4px] right-[4px] z-[6] grid! size-[40px]! touch-none place-items-center rounded-lg! border! border-[#777]! bg-[#161616e8]! p-0! text-[22px]! text-white! shadow-md! cursor-grab! active:cursor-grabbing! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6] disabled:opacity-40!"
+                        className="absolute top-[4px] right-[4px] z-[6] grid! size-[40px]! touch-none place-items-center rounded-lg! border! border-[#8a929d]! bg-[#fffffff5]! p-0! text-[22px]! text-[#20242b]! shadow-md! cursor-grab! active:cursor-grabbing! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] disabled:opacity-40!"
                       >
                         <span aria-hidden="true">⠿</span>
                       </button>
@@ -554,29 +556,29 @@ export function Timeline({
                 );
               })
             ) : (
-              <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#454545] bg-[#1d1d1d] p-3 text-xs text-[#aaa]">
+              <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#a1a7b0] bg-[#f6f7f9] p-3 text-xs text-[#525a66]">
                 動画を追加すると、ここに場面が並びます。
               </div>
             )}
           </div>
           <div
-            className="studio-playhead pointer-events-none absolute top-[-4px] z-[5] h-[160px] w-[2px] bg-white shadow-[0_0_4px_#000a]"
+            className="studio-playhead pointer-events-none absolute top-[-4px] z-[5] h-[160px] w-[2px] bg-[#334155] shadow-[0_0_4px_#33415540]"
             style={{ left: (safePosition / 1_000_000) * PX_PER_SECOND }}
             aria-hidden="true"
           >
-            <span className="absolute top-0 left-[-5px] h-[19px] w-3 rounded-[5px_5px_2px_2px] bg-white" />
+            <span className="absolute top-0 left-[-5px] h-[19px] w-3 rounded-[5px_5px_2px_2px] bg-[#334155]" />
           </div>
         </div>
       </div>
 
       {/* 使用できる編集操作だけを下部ツールバーに並べる */}
       <div
-        className="studio-edit-tools flex max-w-full items-center gap-[6px] overflow-x-auto border-t border-[#303030] px-[9px] pt-2 pb-[5px] [scrollbar-color:#444_transparent] [scrollbar-width:thin] md:px-[14px] md:pt-[11px] md:pb-[7px]"
+        className="studio-edit-tools flex max-w-full items-center gap-[6px] overflow-x-auto border-t border-[#d6d9de] px-[9px] pt-2 pb-[5px] [scrollbar-color:#a1a7b0_transparent] [scrollbar-width:thin] md:px-[14px] md:pt-[11px] md:pb-[7px]"
         role="toolbar"
         aria-label="動画の編集操作"
       >
         <button
-          className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-white! hover:enabled:bg-[#303030]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
+          className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-[#20242b]! hover:enabled:bg-[#e9ebef]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]!"
           type="button"
           disabled={!canSplit}
           onClick={() => {
@@ -597,7 +599,7 @@ export function Timeline({
           <span>分割</span>
         </button>
         <button
-          className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-white! hover:enabled:bg-[#303030]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-[.38]!"
+          className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-[#20242b]! hover:enabled:bg-[#e9ebef]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]!"
           type="button"
           disabled={blocked || !currentClip}
           onClick={() => {
@@ -611,12 +613,12 @@ export function Timeline({
           <span>削除</span>
         </button>
         <span
-          className="mx-[5px] h-[30px] w-px shrink-0 bg-[#444]"
+          className="mx-[5px] h-[30px] w-px shrink-0 bg-[#a1a7b0]"
           aria-hidden="true"
         />
         <button
           type="button"
-          className={`flex min-h-[56px] min-w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-[9px]! border-0! px-3! py-2! text-[11px]! text-white! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-40! ${openTool === "trim" ? "bg-[#333]!" : "bg-transparent! hover:enabled:bg-[#303030]!"}`}
+          className={`flex min-h-[56px] min-w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-[9px]! border-0! px-3! py-2! text-[11px]! text-[#20242b]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-40! ${openTool === "trim" ? "bg-[#dde1e7]!" : "bg-transparent! hover:enabled:bg-[#e9ebef]!"}`}
           disabled={blocked || !currentClip}
           aria-pressed={openTool === "trim"}
           onClick={() => onOpenTool("trim")}
@@ -628,7 +630,7 @@ export function Timeline({
         </button>
         <button
           type="button"
-          className={`flex min-h-[56px] min-w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-[9px]! border-0! px-3! py-2! text-[11px]! text-white! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#0095f6] disabled:opacity-40! ${openTool === "crop" ? "bg-[#333]!" : "bg-transparent! hover:enabled:bg-[#303030]!"}`}
+          className={`flex min-h-[56px] min-w-[72px] shrink-0 flex-col items-center justify-center gap-1 rounded-[9px]! border-0! px-3! py-2! text-[11px]! text-[#20242b]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-40! ${openTool === "crop" ? "bg-[#dde1e7]!" : "bg-transparent! hover:enabled:bg-[#e9ebef]!"}`}
           disabled={blocked || !currentClip}
           aria-pressed={openTool === "crop"}
           onClick={() => onOpenTool("crop")}
@@ -642,18 +644,18 @@ export function Timeline({
       <p role="status" aria-live="polite" className="sr-only">
         {reorderNotice}
       </p>
-      <p className="studio-timeline-hint px-3 pb-[10px] text-[11px]! text-[#959595]! md:px-[17px] md:pb-3">
+      <p className="studio-timeline-hint px-3 pb-[10px] text-[11px]! text-[#626b77]! md:px-[17px] md:pb-3">
         目盛りで再生位置を移動。⠿をドラッグして並べ替え。
       </p>
       {edit.clips.length > 0 && (total < MIN_US || total > MAX_US) && (
-        <p className="mx-[15px]! mt-0! mb-3! rounded-lg bg-[#32271b] px-3 py-[9px] text-xs! text-[#ffd8a8]!">
+        <p className="mx-[15px]! mt-0! mb-3! rounded-lg bg-[#fff7e6] px-3 py-[9px] text-xs! text-[#854d0e]!">
           完成動画は合計1〜15秒にしてください。
         </p>
       )}
       {edit.clips.some(
         (clip) => clip.endUs - clip.startUs < 1_000_000 / 30,
       ) && (
-        <p className="mx-[15px]! mt-0! mb-3! rounded-lg bg-[#32271b] px-3 py-[9px] text-xs! text-[#ffd8a8]!">
+        <p className="mx-[15px]! mt-0! mb-3! rounded-lg bg-[#fff7e6] px-3 py-[9px] text-xs! text-[#854d0e]!">
           1フレームより短い場面は映像が出ない場合があります。
         </p>
       )}

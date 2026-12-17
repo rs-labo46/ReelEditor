@@ -90,7 +90,7 @@ export default function Projects({
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span
-                      className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#302640] text-[#e9e1ff]"
+                      className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#e5eaf1] text-[#334155]"
                       aria-hidden="true"
                     >
                       ▣
@@ -235,7 +235,7 @@ export default function Projects({
 
         {/*一覧の上に作成フォームを配置する*/}
         <form
-          className="order-1 grid min-w-0 gap-2 rounded-xl border border-[color:var(--border)] bg-[#1a1c27] p-3"
+          className="order-1 grid min-w-0 gap-2 rounded-xl border border-[color:var(--border)] bg-[#f6f7f9] p-3"
           onSubmit={create}
         >
           <h3 className="m-0">新しいプロジェクト</h3>
@@ -254,7 +254,7 @@ export default function Projects({
 
           <button
             type="submit"
-            className="btn-primary min-h-11 border-[color:var(--accent)] bg-[color:var(--accent)] text-[#11131a]"
+            className="btn-primary min-h-11 border-[color:var(--accent)] bg-[color:var(--accent)] text-[#ffffff]"
             disabled={
               busy ||
               !name.trim() ||

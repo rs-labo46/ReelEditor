@@ -228,10 +228,10 @@ export default function Export({ saving, disabled }: Props) {
         }}
       >
         <div className="grid gap-3">
-          <span className="text-xs text-[#aaa]">720 × 1280 / 30fps</span>
+          <span className="text-xs text-[#525a66]">720 × 1280 / 30fps</span>
           {(mode === "export" || output) && (
             <div className="grid min-w-0 gap-2">
-              <div className="flex justify-between gap-2 text-xs text-[#ddd]">
+              <div className="flex justify-between gap-2 text-xs text-[#374151]">
                 <span>書き出し進捗（目安）</span>
                 <span className="tabular-nums font-semibold">
                   {Math.floor(progress)}%
@@ -243,10 +243,10 @@ export default function Export({ saving, disabled }: Props) {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.floor(progress)}
-                className="h-3 w-full overflow-hidden rounded-full bg-[#33333f]"
+                className="h-3 w-full overflow-hidden rounded-full bg-[#e5e7eb]"
               >
                 <div
-                  className="h-full rounded-full bg-[#aa94ff] transition-[width] duration-300 motion-reduce:transition-none"
+                  className="h-full rounded-full bg-[#334155] transition-[width] duration-300 motion-reduce:transition-none"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -258,12 +258,12 @@ export default function Export({ saving, disabled }: Props) {
             </button>
           )}
           {note && (
-            <p role="status" className="text-xs text-[#ddd]">
+            <p role="status" className="text-xs text-[#374151]">
               {note}
             </p>
           )}
           {error && (
-            <p role="alert" className="text-xs text-red-300">
+            <p role="alert" className="text-xs text-red-800">
               {error}
             </p>
           )}
@@ -273,7 +273,7 @@ export default function Export({ saving, disabled }: Props) {
             output.id === origin?.id &&
             output.version === origin?.version &&
             output.user === userID && (
-              <div className="grid gap-3 border-t border-[#333] pt-4 sm:grid-cols-[1fr_auto]">
+              <div className="grid gap-3 border-t border-[#d6d9de] pt-4 sm:grid-cols-[1fr_auto]">
                 <div className="grid content-start gap-2 text-sm">
                   <strong>書き出し完了</strong>
                   <span>
@@ -282,7 +282,7 @@ export default function Export({ saving, disabled }: Props) {
                   </span>
                   <button
                     type="button"
-                    className="min-h-11 rounded-lg bg-white px-4 font-semibold text-black disabled:opacity-40"
+                    className="min-h-11 rounded-lg btn-primary px-4 font-semibold disabled:opacity-40"
                     disabled={busy || disabled}
                     onClick={() => void download()}
                   >
@@ -290,7 +290,7 @@ export default function Export({ saving, disabled }: Props) {
                   </button>
                   <button
                     type="button"
-                    className="min-h-11 rounded-lg border border-[#555] px-4"
+                    className="min-h-11 rounded-lg border border-[#a1a7b0] px-4"
                     disabled={busy}
                     onClick={() => dialog.current?.close()}
                   >

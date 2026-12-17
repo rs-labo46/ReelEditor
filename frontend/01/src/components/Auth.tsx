@@ -35,10 +35,10 @@ export default function Auth({
   }
   return (
     <section
-      className="panel auth bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[var(--radius)] my-[16px] mx-0 min-w-0 shadow-[0_9px_24px_#00000017] p-[clamp(24px,3vw,40px)]"
+      className="panel auth bg-[color:var(--surface)] border border-[color:var(--border)] rounded-[var(--radius)] my-[16px] mx-0 min-w-0 shadow-[0_9px_24px_#1720330d] p-[clamp(24px,3vw,40px)]"
       aria-label={signup ? "会員登録" : "ログイン"}
     >
-      <div className="overline text-[#b4a1ff] text-[11px] font-extrabold tracking-[.14em] uppercase mb-[10px]">
+      <div className="overline text-[#525a66] text-[11px] font-extrabold tracking-[.14em] uppercase mb-[10px]">
         YOUR CREATIVE SPACE
       </div>
       <h2>{signup ? "編集を、もっと自由に。" : "おかえりなさい"}</h2>
@@ -92,7 +92,7 @@ export default function Auth({
           )}
           <button
             type="submit"
-            className="btn-primary bg-[color:var(--accent)] border-[color:var(--accent)] text-[#11131a]"
+            className="btn-primary bg-[color:var(--accent)] border-[color:var(--accent)] text-[#ffffff]"
           >
             {signup ? "アカウントを作成" : "ログイン"}
           </button>

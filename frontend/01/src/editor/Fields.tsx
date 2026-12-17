@@ -34,7 +34,7 @@ export function Fields({
 
   return (
     <section
-      className="order-4 min-w-0 rounded-xl border border-[#303030] bg-[#141414] p-4 md:col-span-2 md:p-5"
+      className="order-4 min-w-0 rounded-xl border border-[#d6d9de] bg-[#ffffff] p-4 md:col-span-2 md:p-5"
       aria-label={mode === "trim" ? "切り出し設定" : "画面位置設定"}
     >
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -43,7 +43,7 @@ export function Fields({
             {mode === "trim" ? "切り出し" : "縦画面に合わせる"}
           </h3>
           <p
-            className="mt-1! mb-0! truncate text-xs! text-[#aaa]!"
+            className="mt-1! mb-0! truncate text-xs! text-[#525a66]!"
             title={source.file.name}
           >
             {source.file.name}
@@ -53,7 +53,7 @@ export function Fields({
           type="button"
           onClick={onClose}
           aria-label="設定を閉じる"
-          className="min-h-11 min-w-11 rounded-lg! border! border-[#444]! bg-[#292929]! text-lg! text-white! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095f6]"
+          className="min-h-11 min-w-11 rounded-lg! border! border-[#a1a7b0]! bg-[#e9ebef]! text-lg! text-[#20242b]! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb]"
         >
           ×
         </button>
@@ -67,15 +67,15 @@ export function Fields({
             apply((state) => trimClip(state, clip.id, toUs(start), toUs(end)));
           }}
         >
-          <p className="m-0! text-xs! text-[#aaa]!">
+          <p className="m-0! text-xs! text-[#525a66]!">
             元動画 {displaySeconds(info.durationUs)}
             秒。残したい開始と終了を指定。
           </p>
           <div className="grid grid-cols-2 gap-3">
-            <label className="grid min-w-0 gap-2 text-xs! text-[#ccc]!">
+            <label className="grid min-w-0 gap-2 text-xs! text-[#374151]!">
               開始（秒）
               <input
-                className="w-full! min-w-0! rounded-lg! border! border-[#414141]! bg-[#222]! p-3! text-base! text-white!"
+                className="w-full! min-w-0! rounded-lg! border! border-[#a1a7b0]! bg-white! p-3! text-base! text-[#20242b]!"
                 value={start}
                 onChange={(event) => setStart(event.target.value)}
                 inputMode="decimal"
@@ -83,10 +83,10 @@ export function Fields({
                 required
               />
             </label>
-            <label className="grid min-w-0 gap-2 text-xs! text-[#ccc]!">
+            <label className="grid min-w-0 gap-2 text-xs! text-[#374151]!">
               終了（秒）
               <input
-                className="w-full! min-w-0! rounded-lg! border! border-[#414141]! bg-[#222]! p-3! text-base! text-white!"
+                className="w-full! min-w-0! rounded-lg! border! border-[#a1a7b0]! bg-white! p-3! text-base! text-[#20242b]!"
                 value={end}
                 onChange={(event) => setEnd(event.target.value)}
                 inputMode="decimal"
@@ -96,7 +96,7 @@ export function Fields({
             </label>
           </div>
           <button
-            className="min-h-11 rounded-lg! border-0! bg-[#0095f6]! text-sm! font-bold! text-white! disabled:opacity-40!"
+            className="min-h-11 rounded-lg! border-0! bg-[#334155]! text-sm! font-bold! text-white! disabled:opacity-40!"
             type="submit"
             disabled={blocked}
           >
@@ -105,15 +105,15 @@ export function Fields({
         </form>
       ) : (
         <div className="grid gap-5">
-          <p className="m-0! text-xs! text-[#aaa]!">
+          <p className="m-0! text-xs! text-[#525a66]!">
             縦9:16のプレビューに表示する位置を調整します。
           </p>
-          <label className="grid gap-2 text-xs! text-[#ccc]!">
+          <label className="grid gap-2 text-xs! text-[#374151]!">
             <span className="flex justify-between">
               左右の位置 <span>{Math.round(clip.cropX / 100)}%</span>
             </span>
             <input
-              className="w-full! accent-[#0095f6]!"
+              className="w-full! accent-[#2563eb]!"
               type="range"
               min="0"
               max="10000"
@@ -132,12 +132,12 @@ export function Fields({
               }
             />
           </label>
-          <label className="grid gap-2 text-xs! text-[#ccc]!">
+          <label className="grid gap-2 text-xs! text-[#374151]!">
             <span className="flex justify-between">
               上下の位置 <span>{Math.round(clip.cropY / 100)}%</span>
             </span>
             <input
-              className="w-full! accent-[#0095f6]!"
+              className="w-full! accent-[#2563eb]!"
               type="range"
               min="0"
               max="10000"
@@ -157,7 +157,7 @@ export function Fields({
             />
           </label>
           {rect.scale > 1 && (
-            <p className="m-0! text-xs! text-[#aaa]!">
+            <p className="m-0! text-xs! text-[#525a66]!">
               素材を拡大するため、画質が低下する場合があります。
             </p>
           )}
