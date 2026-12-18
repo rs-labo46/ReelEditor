@@ -36,12 +36,6 @@ func session(c echo.Context) model.Session {
 	return s
 }
 
-type errorResponse struct {
-	Code      string
-	Message   string
-	RequestID string
-}
-
 func ErrorHandler(err error, c echo.Context) {
 	if c.Response().Committed {
 		return
@@ -79,5 +73,9 @@ func ErrorHandler(err error, c echo.Context) {
 	if status >= 500 {
 		c.Logger().Errorf("request_id=%s route=%s error_type=%T", id, c.Path(), err)
 	}
-	_ = c.JSON(status, errorResponse{app.Code, app.Message, id})
+	_ = c.JSON(status, model.ErrorResponse{
+		Code:      app.Code,
+		Message:   app.Message,
+		RequestID: id,
+	})
 }

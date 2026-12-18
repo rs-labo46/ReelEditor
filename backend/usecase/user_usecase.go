@@ -14,6 +14,7 @@ import (
 
 	"reeleditor/model"
 	"reeleditor/repository"
+	"reeleditor/validator"
 
 	"github.com/golang-jwt/jwt/v4"
 	"golang.org/x/crypto/bcrypt"
@@ -46,6 +47,7 @@ type userUsecase struct {
 	ur  repository.IUserRepository
 	rtr repository.IRefreshTokenRepository
 	tx  repository.ITransaction
+	uv  validator.IUserValidator
 
 	signingKey []byte
 	hashKey    []byte
@@ -57,6 +59,7 @@ func NewUserUsecase(
 	ur repository.IUserRepository,
 	rtr repository.IRefreshTokenRepository,
 	tx repository.ITransaction,
+	uv validator.IUserValidator,
 	signingKey,
 	hashKey []byte,
 ) IUserUsecase {
@@ -77,6 +80,7 @@ func NewUserUsecase(
 		ur:         ur,
 		rtr:        rtr,
 		tx:         tx,
+		uv:         uv,
 		signingKey: signingKey,
 		hashKey:    hashKey,
 		dummy:      dummy,
@@ -96,7 +100,9 @@ func (uu *userUsecase) SignUp(
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
 
 	// 名前・メールアドレス・パスワードなどの入力内容を検証
-
+	if err := uu.uv.UserValidate(in); err != nil {
+		return AuthTokens{}, err
+	}
 	// パスワードをbcryptでハッシュ化
 	// 平文のパスワードをDBに保存しない。
 	hash, err := bcrypt.GenerateFromPassword(
@@ -154,6 +160,11 @@ func (uu *userUsecase) Login(
 
 	// メールアドレスを登録時と同じ形式に統一
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
+
+	// ログインに必要な入力内容を検証
+	if err := uu.uv.LoginValidate(in); err != nil {
+		return AuthTokens{}, err
+	}
 
 	// メールアドレスを使用してユーザー情報を取得
 	u, err := uu.ur.GetUserByEmail(ctx, in.Email)

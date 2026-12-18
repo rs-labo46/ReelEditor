@@ -23,10 +23,22 @@ func validName(s string, max int) bool {
 }
 
 func (uv *userValidator) UserValidate(in model.SignupInput) error {
-	if !validName(in.Name, 50) || utf8.RuneCountInString(in.Password) < 8 || len(in.Password) > 72 {
+
+	if !validName(in.Name, 50) ||
+		utf8.RuneCountInString(in.Password) < 8 ||
+		len(in.Password) > 72 {
+
 		return model.ErrInvalid
 	}
-	return uv.LoginValidate(model.LoginInput{Email: in.Email, Password: in.Password})
+
+	if err := uv.LoginValidate(model.LoginInput{
+		Email:    in.Email,
+		Password: in.Password,
+	}); err != nil {
+		return model.ErrInvalid
+	}
+
+	return nil
 }
 
 func (uv *userValidator) LoginValidate(in model.LoginInput) error {
