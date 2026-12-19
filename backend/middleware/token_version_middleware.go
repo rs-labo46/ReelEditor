@@ -6,7 +6,7 @@ import (
 	"reeleditor/model"
 	"reeleditor/usecase"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
 )
 
@@ -39,7 +39,13 @@ func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc {
 		if claims.Issuer != "reeleditor" || claims.ExpiresAt == nil || claims.IssuedAt == nil {
 			return model.ErrAuth
 		}
-		if err := claims.Valid(); err != nil {
+		// v5ではClaims.Valid()ではなくValidatorで時刻情報を検証する。
+		validator := jwt.NewValidator(
+			jwt.WithIssuer("reeleditor"),
+			jwt.WithExpirationRequired(),
+			jwt.WithIssuedAt(),
+		)
+		if err := validator.Validate(claims); err != nil {
 			return model.ErrAuth
 		}
 

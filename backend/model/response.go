@@ -12,3 +12,11 @@ type ErrorResponse struct {
 	Message   string `json:"message"`
 	RequestID string `json:"request_id"`
 }
+
+type ConfigResponse struct {
+	Stage         int    `json:"stage"`
+	MinPassword   int    `json:"min_password"`
+	StorageOrigin string `json:"storage_origin"`
+	Saves         bool   `json:"saves"`
+	Reads         bool   `json:"reads"`
+}
