@@ -1,0 +1,110 @@
+package router
+
+import (
+	"crypto/rand"
+	"net/http"
+	"time"
+
+	"reeleditor/controller"
+	"reeleditor/middleware"
+	"reeleditor/model"
+	"reeleditor/usecase"
+
+	"github.com/golang-jwt/jwt/v5"
+	echojwt "github.com/labstack/echo-jwt/v4"
+	"github.com/labstack/echo/v4"
+	echomw "github.com/labstack/echo/v4/middleware"
+)
+
+func NewRouter(
+	uc controller.IUserController,
+	cc controller.IConfigController,
+	rlmw *middleware.RateLimitMiddleware,
+	tvmw *middleware.TokenVersionMiddleware,
+	key []byte,
+	origin string,
+	production bool,
+) *echo.Echo {
+	e := echo.New()
+	e.HideBanner = true
+
+	// 直接接続用。プロキシ経由の本番環境では信頼済みプロキシの構成に合わせる。
+	e.IPExtractor = echo.ExtractIPDirect()
+	e.HTTPErrorHandler = controller.ErrorHandler
+
+	// 共通のレスポンスヘッダーを設定する。
+	e.Use(responseHeaders)
+	e.Use(echomw.RecoverWithConfig(echomw.RecoverConfig{
+		DisablePrintStack: true,
+	}))
+
+	// 許可されたOriginに対してブラウザのクロスオリジン通信を許可する。
+	e.Use(echomw.CORSWithConfig(echomw.CORSConfig{
+		AllowOrigins:     []string{origin},
+		AllowCredentials: true,
+		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodOptions},
+		AllowHeaders:     []string{"Content-Type", "Authorization", "X-CSRF-Token"},
+		ExposeHeaders:    []string{"X-Request-ID", "Retry-After"},
+	}))
+
+	// API全体をIP単位で制限してからCSRFを検証する。
+	// CSRFで拒否されるリクエストも集計対象にする。
+	api := e.Group("/api",
+		rlmw.IPLimiter("api", 300, time.Minute),
+		middleware.CSRF(origin, production),
+	)
+
+	api.GET("/config", cc.Config)
+	api.GET("/csrf", uc.CsrfToken)
+
+	// 会員登録・ログインではBodyを読み込む前に容量を制限する。
+	api.POST("/signup", uc.SignUp,
+		echomw.BodyLimit("16K"),
+		rlmw.SignupLimiter(10, 15*time.Minute),
+	)
+	api.POST("/login", uc.Login,
+		echomw.BodyLimit("16K"),
+		rlmw.LoginLimiter(30, 15*time.Minute),
+	)
+	// RefreshはCookieを使用する。
+	api.POST("/refresh", uc.Refresh,
+		echomw.BodyLimit("16K"),
+		rlmw.IPLimiter("refresh", 60, time.Minute),
+	)
+
+	// AccessTokenを必要とするAPIをグループ化する。
+	auth := api.Group("")
+
+	// JWTの署名と有効期限を検証する。
+	auth.Use(echojwt.WithConfig(echojwt.Config{
+		SigningKey:    key,
+		SigningMethod: "HS256",
+		TokenLookup:   "header:Authorization:Bearer ",
+		NewClaimsFunc: func(c echo.Context) jwt.Claims {
+			return &usecase.AccessClaims{}
+		},
+		ErrorHandler: func(c echo.Context, err error) error {
+			return model.ErrAuth
+		},
+	}))
+
+	// 署名検証済みJWTのTokenVersionとDBの状態を照合する。
+	auth.Use(tvmw.Check)
+	auth.GET("/me", uc.Me)
+	auth.POST("/logout", uc.Logout, echomw.BodyLimit("16K"))
+
+	return e
+}
+
+// APIレスポンスのキャッシュや不要なコンテンツ解釈を抑止する。
+func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		h := c.Response().Header()
+		h.Set("X-Request-ID", rand.Text())
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		h.Set("Referrer-Policy", "no-referrer")
+		return next(c)
+	}
+}

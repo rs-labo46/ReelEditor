@@ -9,6 +9,9 @@ import (
 	"reeleditor/model"
 )
 
+// 会員登録時のパスワード最小文字数。公開設定にも使用する。
+const MinPassword = 8
+
 type IUserValidator interface {
 	UserValidate(model.SignupInput) error
 	LoginValidate(model.LoginInput) error
@@ -25,7 +28,7 @@ func validName(s string, max int) bool {
 func (uv *userValidator) UserValidate(in model.SignupInput) error {
 
 	if !validName(in.Name, 50) ||
-		utf8.RuneCountInString(in.Password) < 8 ||
+		utf8.RuneCountInString(in.Password) < MinPassword ||
 		len(in.Password) > 72 {
 
 		return model.ErrInvalid

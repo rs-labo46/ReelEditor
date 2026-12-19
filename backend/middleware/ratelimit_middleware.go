@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -100,6 +101,11 @@ func extractEmailFromJSONBody(c echo.Context) (string, error) {
 	// 最大容量+1バイトまで読み、容量超過を検出。
 	data, err := io.ReadAll(io.LimitReader(body, maxAuthBodySize+1))
 	if err != nil {
+		// RouterのBodyLimitが返した413を400に変換しない。
+		var he *echo.HTTPError
+		if errors.As(err, &he) && he.Code == http.StatusRequestEntityTooLarge {
+			return "", he
+		}
 		return "", model.ErrInvalid
 	}
 	if len(data) > maxAuthBodySize {
