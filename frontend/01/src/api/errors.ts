@@ -8,7 +8,12 @@ export class ApiError extends Error {
   readonly code: string;
   readonly requestId: string;
   // エラーを受け取るまでに利用者が変わった場合、現在のセッションを保護する。
-  requestSession?: { epoch: number; authenticated: boolean };
+  requestSession?: {
+    epoch: number;
+    revision: number;
+    path: string;
+    authenticated: boolean;
+  };
 
   constructor(info: ErrorInfo, message: string) {
     super(message);

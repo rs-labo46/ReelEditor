@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "../api/authClient";
-import type { LoginInput, SignupInput } from "../types/auth";
+import type { Config, LoginInput, SignupInput } from "../types/auth";
 import { useError } from "./useErrors";
 
 //useAuthが返すデータと関数の型
@@ -11,6 +11,7 @@ type State = {
   error: string;
   notice: string; //成功メッセージ
   restoreError: boolean;
+  config: Config | undefined;
   minPassword: number; //パスワードの最小文字数
   signUp: (input: SignupInput) => Promise<boolean>;
   login: (input: LoginInput) => Promise<boolean>;
@@ -147,6 +148,7 @@ export default function useAuth(): State {
     error,
     restoreError,
     notice,
+    config: configQuery.data,
     minPassword: configQuery.data?.min_password ?? 8,
     signUp: (input) =>
       run(() => {

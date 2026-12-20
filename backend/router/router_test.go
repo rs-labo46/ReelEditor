@@ -37,6 +37,13 @@ func (authStub) ValidateTokenVersion(_ context.Context, s model.Session) (model.
 	return model.UserResponse{ID: 1, Name: "test", Email: "test@example.com"}, nil
 }
 
+func (authStub) Login(
+	ctx context.Context,
+	in model.LoginInput,
+) (usecase.AuthTokens, error) {
+	return usecase.AuthTokens{}, model.ErrLogin
+}
+
 func testRouter(key []byte) *echo.Echo {
 	uu := authStub{}
 	uc := controller.NewUserController(uu, false)
@@ -107,6 +114,61 @@ func TestSignupBodyLimit(t *testing.T) {
 		if w.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("unknown length=%v: got %d, want 413: %s", unknownLength, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestLoginBodyLimitBoundary(t *testing.T) {
+	e := testRouter([]byte(strings.Repeat("k", 32)))
+
+	tests := []struct {
+		name   string
+		size   int
+		status int
+	}{
+		{"16000 bytes", 16000, http.StatusUnauthorized},
+		{"16001 bytes", 16001, http.StatusUnauthorized},
+		{"16383 bytes", 16383, http.StatusUnauthorized},
+		{"16384 bytes", 16384, http.StatusUnauthorized},
+		{"16385 bytes", 16385, http.StatusRequestEntityTooLarge},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"email":"test@example.com","password":"TestPassword123!"}`
+
+			body += strings.Repeat(" ", tc.size-len(body))
+
+			r := httptest.NewRequest(
+				http.MethodPost,
+				"/api/login",
+				strings.NewReader(body),
+			)
+
+			r.Header.Set("Content-Type", "application/json")
+
+			csrf := strings.Repeat("A", 43)
+
+			r.AddCookie(&http.Cookie{
+				Name:  "_csrf",
+				Value: csrf,
+			})
+
+			r.Header.Set("X-CSRF-Token", csrf)
+
+			w := httptest.NewRecorder()
+
+			e.ServeHTTP(w, r)
+
+			if w.Code != tc.status {
+				t.Fatalf(
+					"size=%d: got %d, want %d: %s",
+					tc.size,
+					w.Code,
+					tc.status,
+					w.Body.String(),
+				)
+			}
+		})
 	}
 }
 

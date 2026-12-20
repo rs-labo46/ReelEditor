@@ -2,7 +2,18 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import { msw } from "msw/vite";
-// https://vite.dev/config/
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), msw()],
+
+  // APIへのリクエストをEchoサーバーに転送する。
+  server: {
+    proxy: {
+      "/api": {
+        target: process.env.VITE_API_TARGET ?? "http://localhost:8080",
+
+        changeOrigin: true,
+      },
+    },
+  },
 });

@@ -18,6 +18,9 @@ import Retirement from "./Retirement";
 export default function Reel() {
   const [retiringOwner, setRetiringOwner] = useState<string | null>(null);
   const auth = useAuth();
+  const stage = auth.config?.stage ?? 0;
+  const canRead = stage >= 4 && auth.config?.reads === true;
+  const canSave = stage >= 4 && auth.config?.saves === true;
   const editing = useLocalEdit();
   const saving = useSaveEdit();
   const user = useStore((s) => s.user);
@@ -31,9 +34,10 @@ export default function Reel() {
   // 初回の認証復元後だけ、同じ利用者の最後のプロジェクトを開く。
   // ログイン・会員登録後や未保存のゲスト編集を自動的に上書きしない。
   useEffect(() => {
-    if (auth.checking || restored.current) return;
+    if (auth.checking || auth.restoreError || stage === 0 || restored.current)
+      return;
     restored.current = true;
-    if (!user || signup || login || auth.restoreError) return;
+    if (!canRead || !user || signup || login) return;
     const id = lastProject(user.id);
     if (!id) return;
     void Promise.resolve().then(() => {
@@ -48,6 +52,8 @@ export default function Reel() {
   }, [
     auth.checking,
     auth.restoreError,
+    stage,
+    canRead,
     user,
     signup,
     login,
@@ -63,7 +69,9 @@ export default function Reel() {
       <Account
         busy={blocked || saving.busy}
         logout={auth.logout}
-        onRetire={user ? () => setRetiringOwner(user.id) : undefined}
+        onRetire={
+          user && stage >= 6 ? () => setRetiringOwner(user.id) : undefined
+        }
       />
       <div
         className={`app-content ${!signup && !login ? "studio-content" : ""}`}
@@ -121,7 +129,7 @@ export default function Reel() {
             </aside>
           </div>
         )}
-        {!auth.checking && user && retiringOwner === user.id && (
+        {!auth.checking && stage >= 6 && user && retiringOwner === user.id && (
           <Retirement
             onCancel={() => setRetiringOwner(null)}
             onComplete={() => {
@@ -133,7 +141,7 @@ export default function Reel() {
         {!auth.checking &&
           !signup &&
           !login &&
-          !(user && retiringOwner === user.id) && (
+          !(stage >= 6 && user && retiringOwner === user.id) && (
             <>
               {editing.error && (
                 <p className="error" role="alert">
@@ -159,7 +167,7 @@ export default function Reel() {
                 blocked={editing.busy || saving.busy || blocked}
                 isSaved={saved}
                 actions={
-                  user ? (
+                  user && stage >= 3 ? (
                     <>
                       <ProjectMenu
                         active={saving.active}
@@ -180,11 +188,15 @@ export default function Reel() {
                           return true;
                         }}
                       />
-                      <Save save={saving} blocked={blocked || editing.busy} />
-                      <Export
-                        saving={saving}
-                        disabled={blocked || editing.busy || saving.busy}
-                      />
+                      {canSave && (
+                        <Save save={saving} blocked={blocked || editing.busy} />
+                      )}
+                      {stage >= 5 && canRead && canSave && (
+                        <Export
+                          saving={saving}
+                          disabled={blocked || editing.busy || saving.busy}
+                        />
+                      )}
                     </>
                   ) : undefined
                 }

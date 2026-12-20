@@ -10,13 +10,14 @@ export type RequestOptions = {
   access?: string;
   csrf?: string;
   signal?: AbortSignal;
+  expectedStatus?: number;
 };
 
 //AxiosによるAPI通信を共通化
 export async function http(
   path: string,
   method: Method,
-  { body, access, csrf, signal }: RequestOptions = {},
+  { body, access, csrf, signal, expectedStatus }: RequestOptions = {},
 ): Promise<unknown> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -36,8 +37,14 @@ export async function http(
     throw requestError(cause);
   }
 
-  if (response.status === 204) return null;
   const success = response.status >= 200 && response.status < 300;
+  if (
+    success &&
+    expectedStatus !== undefined &&
+    response.status !== expectedStatus
+  )
+    throw invalidResponse("APIの処理完了を確認できませんでした");
+  if (response.status === 204) return null;
   let data: unknown;
   try {
     data = JSON.parse(response.data);

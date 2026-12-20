@@ -25,7 +25,7 @@ func main() {
 	c := config.LoadConfig()
 
 	// DB
-	conn, err := db.NewDB(os.Getenv("DATABASE_URL"))
+	conn, err := db.NewDB(c.DatabaseURL)
 	if err != nil {
 		log.Fatal("DB接続に失敗しました")
 	}

@@ -140,3 +140,79 @@ it("回数制限は確認番号付きで表示し、再送や画面遷移を行�
   expect(ui.result.current.path).toBe("/");
   expect(useStore.getState().user?.id).toBe("1");
 });
+
+it("Logoutの401では全端末ログアウトが未確認と表示し、ローカルだけ消さない", async () => {
+  login("1");
+  const ui = screen();
+  vi.spyOn(axiosApi, "request").mockResolvedValue(
+    response(401, "AUTH_REQUIRED"),
+  );
+  const message = await authHttp("/logout", "POST", {
+    access: "test-token",
+  }).catch(ui.result.current.handle);
+  expect(message).toContain("全端末からのログアウトを確認できません");
+  expect(ui.result.current.path).toBe("/");
+  expect(useStore.getState().user?.id).toBe("1");
+});
+
+it("期限更新前のAccess Tokenへの遅延401で更新後の認証を消さない", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  login("1");
+  const ui = screen();
+  vi.stubGlobal("BroadcastChannel", undefined);
+  vi.stubGlobal("navigator", {
+    locks: {
+      request: (_name: string, action: () => Promise<unknown>) => action(),
+    },
+  });
+  let begin: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    begin = resolve;
+  });
+  let finish: (value: ReturnType<typeof response>) => void = () => {};
+  const late = new Promise<ReturnType<typeof response>>((resolve) => {
+    finish = resolve;
+  });
+  const user = { id: "1", name: "1", email: "1@example.com" };
+  const request = vi.spyOn(axiosApi, "request");
+  request.mockImplementationOnce(async () => {
+    begin();
+    return late;
+  });
+  request.mockResolvedValueOnce({
+    status: 200,
+    headers: {},
+    data: JSON.stringify({ csrf_token: "c".repeat(43) }),
+  });
+  request.mockResolvedValueOnce({
+    status: 200,
+    headers: {},
+    data: JSON.stringify({
+      access_token: "r".repeat(60),
+      token_type: "Bearer",
+      expires_in: 900,
+      user,
+    }),
+  });
+  request.mockResolvedValueOnce({
+    status: 200,
+    headers: {},
+    data: JSON.stringify({ user }),
+  });
+  try {
+    const oldRequest = sessionHttp("/projects", "GET").catch(
+      ui.result.current.handle,
+    );
+    await started;
+    clock.mockReturnValue(1_901_000);
+    await act(async () => {
+      await sessionHttp("/me", "GET");
+    });
+    finish(response(401, "AUTH_REQUIRED"));
+    expect(await oldRequest).toContain("認証情報が更新されました");
+    expect(ui.result.current.path).toBe("/");
+    expect(useStore.getState().user?.id).toBe("1");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -59,16 +59,16 @@ func NewRouter(
 
 	// 会員登録・ログインではBodyを読み込む前に容量を制限する。
 	api.POST("/signup", uc.SignUp,
-		echomw.BodyLimit("16K"),
+		echomw.BodyLimit("16KiB"),
 		rlmw.SignupLimiter(10, 15*time.Minute),
 	)
 	api.POST("/login", uc.Login,
-		echomw.BodyLimit("16K"),
+		echomw.BodyLimit("16KiB"),
 		rlmw.LoginLimiter(30, 15*time.Minute),
 	)
 	// RefreshはCookieを使用する。
 	api.POST("/refresh", uc.Refresh,
-		echomw.BodyLimit("16K"),
+		echomw.BodyLimit("16KiB"),
 		rlmw.IPLimiter("refresh", 60, time.Minute),
 	)
 
@@ -91,7 +91,7 @@ func NewRouter(
 	// 署名検証済みJWTのTokenVersionとDBの状態を照合する。
 	auth.Use(tvmw.Check)
 	auth.GET("/me", uc.Me)
-	auth.POST("/logout", uc.Logout, echomw.BodyLimit("16K"))
+	auth.POST("/logout", uc.Logout, echomw.BodyLimit("16KiB"))
 
 	return e
 }

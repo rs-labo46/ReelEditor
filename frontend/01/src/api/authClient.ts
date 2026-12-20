@@ -8,45 +8,13 @@ import {
   restoreSession,
   sessionEpoch,
   sessionHttp,
+  sessionHttpLocked,
   withAuthLock,
 } from "../auth/session";
-import type {
-  AuthView,
-  Config,
-  LoginInput,
-  SignupInput,
-  User,
-} from "../types/auth";
+import type { Config, LoginInput, SignupInput, User } from "../types/auth";
+import { parseAuthView, parseUser } from "./authParser";
 import { http } from "./client";
-import { ApiError } from "./errors";
-import { invalidResponse, nat, record, str } from "./parse";
-
-//バックエンドから受け取ったデータが、想定した形式か
-function user(value: unknown): User {
-  const v = record(value);
-  const id = str(v.id);
-  if (!/^[1-9][0-9]*$/.test(id))
-    throw invalidResponse("利用者IDの形式が不正です");
-  return { id, name: str(v.name), email: str(v.email) };
-}
-
-function authView(value: unknown): AuthView {
-  const v = record(value);
-  const access = str(v.access_token);
-  if (
-    v.token_type !== "Bearer" ||
-    v.expires_in !== 900 ||
-    !/^[A-Za-z0-9_.-]{40,4096}$/.test(access)
-  ) {
-    throw invalidResponse("認証の応答が不正です");
-  }
-  return {
-    access_token: access,
-    token_type: v.token_type,
-    expires_in: v.expires_in,
-    user: user(v.user),
-  };
-}
+import { invalidResponse, nat, record } from "./parse";
 
 //アプリの情報を取得
 export async function getConfig(): Promise<Config> {
@@ -77,9 +45,10 @@ function authenticate(
     const epoch = sessionEpoch();
     const csrf = await csrfToken();
     checkEpoch(epoch);
+    const startedAt = Date.now();
     const result = await authHttp(path, "POST", { body, csrf });
     //認証結果を検証
-    const current = acceptSession(authView(result), epoch);
+    const current = acceptSession(parseAuthView(result), epoch, startedAt);
     notifySessionChanged();
     return current;
   });
@@ -97,40 +66,22 @@ export function login(input: LoginInput): Promise<User> {
 
 //ログイン状態を復元する。Access TokenはZustandや永続ストレージへ保存しない。
 export function restore(): Promise<User | null> {
-  return restoreSession(async () => {
-    const epoch = sessionEpoch();
-    try {
-      const csrf = await csrfToken();
-      checkEpoch(epoch);
-      return acceptSession(
-        authView(await authHttp("/refresh", "POST", { csrf })),
-        epoch,
-      );
-    } catch (cause: unknown) {
-      if (epoch !== sessionEpoch()) return null;
-      if (cause instanceof ApiError && cause.status === 401) {
-        clearSession(false);
-        return null;
-      }
-      throw cause;
-    }
-  });
+  return restoreSession();
 }
 
 //ログイン中のユーザー情報を取得する。
 export async function me(): Promise<User> {
-  return user(record(await sessionHttp("/me", "GET")).user);
+  return parseUser(record(await sessionHttp("/me", "GET")).user);
 }
 
 //ログアウトAPIを実行する。
 export async function logoutAll(): Promise<void> {
+  const epoch = sessionEpoch();
   await withAuthLock(async () => {
-    try {
-      await sessionHttp("/logout", "POST");
-    } catch (cause: unknown) {
-      if (cause instanceof ApiError && cause.kind === "AUTH_REQUIRED") return;
-      throw cause;
-    }
+    // ロック待機中の利用者変更を検知する。別の利用者をログアウトさせない。
+    checkEpoch(epoch);
+    await sessionHttpLocked("/logout", "POST", undefined, 204);
+    checkEpoch(epoch);
     clearSession(true);
   });
 }
@@ -143,12 +94,11 @@ export async function retire(password: string): Promise<void> {
     checkEpoch(epoch);
     //他の認証操作との競合を防ぐ
     //認証セッションを使用してAPI通信を行う
-    const response = await sessionHttp(
-      "/me",
-      "DELETE",
-      { password, confirm: true },
-      undefined,
-    );
+    const response = await sessionHttpLocked("/me", "DELETE", {
+      password,
+      confirm: true,
+    });
+    checkEpoch(epoch);
     if (record(response).status !== "deleting")
       //退会が受理されたか確認
       throw invalidResponse("退会受付を確認できません");

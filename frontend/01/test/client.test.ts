@@ -93,3 +93,10 @@ describe("共通HTTPクライアント", () => {
     });
   });
 });
+
+it("204が必須の処理で200が返った場合は成功扱いしない", async () => {
+  reply(200, "null");
+  await expect(
+    http("/logout", "POST", { expectedStatus: 204 }),
+  ).rejects.toMatchObject({ kind: "INVALID_RESPONSE" });
+});

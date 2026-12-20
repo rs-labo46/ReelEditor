@@ -1,7 +1,12 @@
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/errors";
-import { clearSession, csrfToken, sessionEpoch } from "../auth/session";
+import {
+  clearSession,
+  csrfToken,
+  sessionEpoch,
+  sessionRevision,
+} from "../auth/session";
 
 function errorMessage(cause: unknown, fallback: string): string {
   // APIが返した確認番号は問い合わせ用。
@@ -44,6 +49,13 @@ export const useError = () => {
       case "AUTH_REQUIRED":
         // 認証付きAPIで現在のセッションが拒否された場合だけログイン画面へ戻す。
         if (cause.status === 401 && session?.authenticated) {
+          // 更新前のAccess Tokenへの遅延応答で、新しい認証を消さない。
+          if (session.revision !== sessionRevision())
+            return "認証情報が更新されました。もう一度操作してください。";
+          // Logoutが拒否された場合はCookie・DBの失効を確認できていない。
+          // ローカルだけログアウトさせず、利用者に再確認を促す。
+          if (session.path === "/logout")
+            return `${message}。全端末からのログアウトを確認できません。状態を確認して再操作してください。`;
           clearSession(false);
           client.removeQueries({ queryKey: ["projects"] });
           client.removeQueries({ queryKey: ["project"] });
