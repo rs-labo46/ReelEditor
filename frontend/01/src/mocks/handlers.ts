@@ -3,24 +3,27 @@ import { mockStage } from "./state";
 import { authHandlers } from "./auth";
 import { projectHandlers } from "./projects";
 import { mediaHandlers } from "./media";
+import { failure } from "./errors";
+
+// 起動時に開発段階を確定し、設定とAPI公開範囲を一致させる。
+const stage = mockStage();
+const unpublished = () => failure(404, "NOT_FOUND", "機能は未公開です");
 
 //MSWが処理するAPIの一覧
 export const handlers = [
   //GET /api/config アプリの設定情報を取得するAPI
   http.get("/api/config", ({ request }) => {
-    const stage = mockStage(); //現在の開発段階を取得する
-
     //リクエストURLからオリジンを取得。オリジン = プロトコル + ホスト名 + ポート
     const origin = new URL(request.url).origin;
 
     //アプリの設定情報をJSON形式で返す
     return HttpResponse.json({
-      stage: stage === 2 ? 1 : stage,
+      stage,
 
       min_password: 8,
 
       //動画保存先として使うオリジン情報。ここではリクエスト先と同じオリジン
-      storage_origin: origin,
+      storage_origin: stage >= 4 ? origin : "",
 
       saves: stage >= 4, //保存機能が利用可能な段階かを示す
 
@@ -38,8 +41,21 @@ export const handlers = [
   //GET  /api/me
   //POST /api/logout
   ...authHandlers,
-  ...projectHandlers,
-  ...mediaHandlers,
+  // 第3編までは素材の保存・読み込みを公開しない。
+  ...(stage < 4
+    ? [
+        http.all(
+          /^https?:\/\/[^/]+\/api\/projects\/[^/]+\/(?:sources(?:\/.*)?|edit)\/?$/,
+          unpublished,
+        ),
+        http.all(/^https?:\/\/[^/]+\/__local-storage(?:\/.*)?$/, unpublished),
+      ]
+    : []),
+  // 第2編まではプロジェクトAPI自体を公開しない。
+  ...(stage >= 3
+    ? projectHandlers
+    : [http.all(/^https?:\/\/[^/]+\/api\/projects(?:\/.*)?$/, unpublished)]),
+  ...(stage >= 4 ? mediaHandlers : []),
 
   //未定義のAPIを拒否
 

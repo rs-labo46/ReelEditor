@@ -47,7 +47,7 @@ func (authStub) Login(
 func testRouter(key []byte) *echo.Echo {
 	uu := authStub{}
 	uc := controller.NewUserController(uu, false)
-	cc := controller.NewConfigController(model.ConfigResponse{Stage: 1, MinPassword: validator.MinPassword})
+	cc := controller.NewConfigController(model.ConfigResponse{Stage: 2, MinPassword: validator.MinPassword})
 	return NewRouter(uc, cc, middleware.NewRateLimitMiddleware(allowAll{}),
 		middleware.NewTokenVersionMiddleware(uu), key, "http://localhost:3000", false)
 }
@@ -58,7 +58,7 @@ func TestConfigRoute(t *testing.T) {
 	e.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/config", nil))
 	var got model.ConfigResponse
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil ||
-		got.Stage != 1 || got.MinPassword != validator.MinPassword || got.Saves || got.Reads {
+		got.Stage != 2 || got.MinPassword != validator.MinPassword || got.StorageOrigin != "" || got.Saves || got.Reads {
 		t.Fatalf("unexpected config: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -200,7 +200,7 @@ func TestRateLimitBeforeCSRF(t *testing.T) {
 			rl := &rateRecorder{limited: tc.limited}
 			e := NewRouter(
 				controller.NewUserController(uu, false),
-				controller.NewConfigController(model.ConfigResponse{Stage: 1, MinPassword: validator.MinPassword}),
+				controller.NewConfigController(model.ConfigResponse{Stage: 2, MinPassword: validator.MinPassword}),
 				middleware.NewRateLimitMiddleware(rl),
 				middleware.NewTokenVersionMiddleware(uu),
 				[]byte(strings.Repeat("k", 32)),

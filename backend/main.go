@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,11 +24,19 @@ import (
 func main() {
 	// 環境変数の取得・検証
 	c := config.LoadConfig()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, c, ":8080"); err != nil {
+		log.Fatal(err)
+	}
+}
 
+// サーバーの実行と終了処理を分離し、プロセスを終了せず検証できるようにする。
+func run(ctx context.Context, c config.Config, addr string) error {
 	// DB
 	conn, err := db.NewDB(c.DatabaseURL)
 	if err != nil {
-		log.Fatal("DB接続に失敗しました")
+		return errors.New("DB接続に失敗しました")
 	}
 	defer db.CloseDB(conn)
 
@@ -60,7 +69,7 @@ func main() {
 	// ConfigController
 	configController := controller.NewConfigController(
 		model.ConfigResponse{
-			Stage:         1,
+			Stage:         2,
 			MinPassword:   validator.MinPassword,
 			StorageOrigin: "",
 			Saves:         false,
@@ -103,38 +112,57 @@ func main() {
 	e.Server.IdleTimeout = 60 * time.Second
 	e.Server.MaxHeaderBytes = 32 << 10
 
-	// サーバーの終了通知を受け取る。
-	ctx, stop := signal.NotifyContext(
-		context.Background(),
-		os.Interrupt,
-		syscall.SIGTERM,
-	)
-	defer stop()
+	// 起動に失敗した場合もDBを閉じる。固定ポートはmainで指定する。
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	e.Server.Addr = addr
+	e.Server.Handler = e
 
-	// 期限切れデータの定期削除
-	go cleanup(ctx, rateLimitRepository, refreshTokenRepository)
-
-	// サーバー起動
+	// DBを閉じる前に定期削除の終了を待つ。
+	cleanupCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
 	go func() {
-		if err := e.Start(":8080"); err != nil &&
-			!errors.Is(err, http.ErrServerClosed) {
-			log.Fatal(err)
-		}
+		defer close(done)
+		cleanup(cleanupCtx, rateLimitRepository, refreshTokenRepository)
+	}()
+	defer func() {
+		cancel()
+		<-done
 	}()
 
-	// 終了通知を待つ。
-	<-ctx.Done()
+	return serveHTTP(ctx, e.Server, listener, 15*time.Second)
+}
 
-	// 最大15秒間、処理中のリクエストの完了を待つ。
-	end, cancel := context.WithTimeout(
-		context.Background(),
-		15*time.Second,
-	)
-	defer cancel()
+// 起動失敗を呼び出し元へ返し、終了時は処理中のリクエストを待つ。
+func serveHTTP(ctx context.Context, server *http.Server, listener net.Listener, timeout time.Duration) error {
+	defer server.Close()
+	result := make(chan error, 1)
+	go func() { result <- server.Serve(listener) }()
 
-	if err := e.Shutdown(end); err != nil {
-		log.Print("終了待ちがタイムアウトしました")
+	select {
+	case err := <-result:
+		return normalizeServerError(err)
+	case <-ctx.Done():
+		end, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		if err := server.Shutdown(end); err != nil {
+			_ = server.Close()
+			<-result
+			return err
+		}
+		// Shutdownが成功した場合、ServeはErrServerClosedを返す。
+		return normalizeServerError(<-result)
 	}
+}
+
+func normalizeServerError(err error) error {
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 func cleanup(

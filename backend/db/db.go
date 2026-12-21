@@ -18,10 +18,17 @@ func ComposeURL() string {
 }
 
 func NewDB(dsn string) (*gorm.DB, error) {
+	return newDB(dsn, func(dsn string) (*gorm.DB, error) {
+		return gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)})
+	})
+}
+
+// 接続処理を分離し、接続失敗や無効な接続プールを検証できるようにする。
+func newDB(dsn string, open func(string) (*gorm.DB, error)) (*gorm.DB, error) {
 	if dsn == "" {
 		dsn = ComposeURL()
 	}
-	conn, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)})
+	conn, err := open(dsn)
 	if err != nil {
 		return nil, err
 	}

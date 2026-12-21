@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import axiosApi from "../src/api/axios";
+import {
+  addClip,
+  MAX_BYTES,
+  moveClip,
+  removeClip,
+  removeLocalSource,
+  setCrop,
+  splitClip,
+  trimClip,
+} from "../src/editor/edit";
+import type { MediaInfo } from "../src/editor/types";
+import useLocalEdit from "../src/hooks/useLocalEdit";
+import { probeLocalFile } from "../src/media/probe";
+import useStore from "../src/store";
+import { useEditStore } from "../src/store/edit";
+
+vi.mock("../src/media/probe", () => ({ probeLocalFile: vi.fn() }));
+
+const info: MediaInfo = {
+  durationUs: 4_000_000,
+  width: 720,
+  height: 1280,
+  rotation: 0,
+  hasAudio: true,
+  sizeBytes: 5,
+  fpsNum: 30,
+  fpsDen: 1,
+  videoOriginUs: 0,
+  audioOffsetUs: 0,
+  audioLayout: "stereo",
+  videoCodec: "h264",
+  audioCodec: "aac",
+  sampleAspectRatio: { num: 1, den: 1 },
+};
+
+const fetchMock = vi.fn();
+const createURL = vi.fn();
+const revokeURL = vi.fn();
+const probe = vi.mocked(probeLocalFile);
+
+function video(name = "a.mp4"): File {
+  return new File(["video"], name, { type: "video/mp4" });
+}
+
+beforeEach(() => {
+  useStore.getState().setUser(null);
+  useEditStore.getState().resetEdit();
+  fetchMock.mockReset().mockRejectedValue(new Error("unexpected fetch"));
+  createURL
+    .mockReset()
+    .mockImplementation(() => `blob:${createURL.mock.calls.length}`);
+  revokeURL.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal(
+    "URL",
+    Object.assign(class extends URL {}, {
+      createObjectURL: createURL,
+      revokeObjectURL: revokeURL,
+    }),
+  );
+  vi.spyOn(axiosApi, "request").mockRejectedValue(new Error("unexpected API"));
+  vi.spyOn(XMLHttpRequest.prototype, "open").mockImplementation(() => {
+    throw new Error("unexpected XMLHttpRequest");
+  });
+  probe
+    .mockReset()
+    .mockImplementation(async (file) => ({ ...info, sizeBytes: file.size }));
+});
+
+afterEach(() => {
+  cleanup();
+  useStore.getState().setUser(null);
+  useEditStore.getState().resetEdit();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function expectNoNetwork(): void {
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(axiosApi.request).not.toHaveBeenCalled();
+  expect(XMLHttpRequest.prototype.open).not.toHaveBeenCalled();
+}
+
+it("ゲストは動画の追加・切り出し・分割・位置調整・並べ替え・削除を端末内で行う", async () => {
+  const { result } = renderHook(useLocalEdit);
+  const file = video();
+  act(() => result.current.addFiles([file]));
+  // addFilesの公開関数はvoidを返すため、状態の反映を待つ。
+  await waitFor(() => {
+    expect(result.current.busy).toBe(false);
+    expect(result.current.edit.sources).toHaveLength(1);
+  });
+  expect(result.current.edit.sources[0].file).toBe(file);
+  expect(result.current.error).toBe("");
+  const source = result.current.edit.sources[0];
+  act(() => result.current.apply((s) => addClip(s, source.localId, "c1")));
+  act(() => result.current.apply((s) => trimClip(s, "c1", 500_000, 3_500_000)));
+  expect(result.current.edit.clips[0]).toMatchObject({
+    startUs: 500_000,
+    endUs: 3_500_000,
+  });
+  act(() => result.current.apply((s) => splitClip(s, "c1", 2_000_000, "c2")));
+  expect(
+    result.current.edit.clips.map(({ startUs, endUs }) => [startUs, endUs]),
+  ).toEqual([
+    [500_000, 2_000_000],
+    [2_000_000, 3_500_000],
+  ]);
+  act(() => result.current.apply((s) => setCrop(s, "c2", 2500, 7500)));
+  expect(result.current.edit.clips[1]).toMatchObject({
+    cropX: 2500,
+    cropY: 7500,
+  });
+  act(() => result.current.apply((s) => moveClip(s, "c2", 0)));
+  expect(result.current.edit.clips.map((c) => c.id)).toEqual(["c2", "c1"]);
+  act(() => result.current.apply((s) => removeClip(s, "c1")));
+  expect(result.current.edit.clips.map((c) => c.id)).toEqual(["c2"]);
+  expect(result.current.edit.savedRevision).toBeNull();
+  expect(useStore.getState().user).toBeNull();
+  act(() => result.current.apply((s) => removeLocalSource(s, source.localId)));
+  expect(result.current.edit.sources).toHaveLength(0);
+  expect(result.current.edit.clips).toHaveLength(0);
+  expect(revokeURL).toHaveBeenCalledWith(source.url);
+  expectNoNetwork();
+});
+
+it("空ファイル・容量超過・4本目を検査前に拒否する", async () => {
+  const { result } = renderHook(useLocalEdit);
+  const tooLarge = new File([new Uint8Array(MAX_BYTES + 1)], "large.mp4");
+  act(() =>
+    result.current.addFiles([
+      new File([], "empty.mp4"),
+      tooLarge,
+      video("1.mp4"),
+      video("2.mp4"),
+      video("3.mp4"),
+      video("4.mp4"),
+    ]),
+  );
+  await waitFor(() => {
+    expect(result.current.busy).toBe(false);
+    expect(result.current.edit.sources).toHaveLength(3);
+    expect(result.current.error).toContain("4.mp4：最大3本です");
+  });
+  expect(result.current.error).toContain("empty.mp4");
+  expect(result.current.error).toContain("large.mp4");
+  expect(probe).toHaveBeenCalledTimes(3);
+  expect(createURL).toHaveBeenCalledTimes(3);
+  expectNoNetwork();
+});
+
+it("動画検査の失敗時に素材やURLを作成しない", async () => {
+  probe.mockRejectedValueOnce(new Error("動画形式が不正です"));
+  const { result } = renderHook(useLocalEdit);
+  act(() => result.current.addFiles([video()]));
+  await waitFor(() =>
+    expect(result.current.error).toContain("動画形式が不正です"),
+  );
+  expect(result.current.busy).toBe(false);
+  expect(result.current.edit.sources).toHaveLength(0);
+  expect(createURL).not.toHaveBeenCalled();
+  expectNoNetwork();
+});
+
+it("動画検査を中断すると遅れて検査が成功しても素材を追加しない", async () => {
+  let finish: (value: MediaInfo) => void = () => {};
+  probe.mockImplementationOnce(
+    () =>
+      new Promise<MediaInfo>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const { result } = renderHook(useLocalEdit);
+  act(() => result.current.addFiles([video()]));
+  expect(result.current.busy).toBe(true);
+  act(() => result.current.cancel());
+  expect(probe.mock.calls[0][1].aborted).toBe(true);
+  await act(async () => {
+    finish(info);
+  });
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  expect(result.current.edit.sources).toHaveLength(0);
+  expect(createURL).not.toHaveBeenCalled();
+  expectNoNetwork();
+});
+
+it("ゲストからログインすると編集を保持し、ログアウトでは解放する", async () => {
+  const { result } = renderHook(useLocalEdit);
+  act(() => result.current.addFiles([video()]));
+  await waitFor(() => expect(result.current.edit.sources).toHaveLength(1));
+  const source = result.current.edit.sources[0];
+  act(() => result.current.apply((s) => addClip(s, source.localId, "c1")));
+  const edit = result.current.edit;
+  // 認証APIそのものではなく、認証成功後のStore更新を検証する。
+  act(() =>
+    useStore
+      .getState()
+      .setUser({ id: "1", name: "test", email: "test@example.com" }),
+  );
+  expect(result.current.edit).toBe(edit);
+  expect(revokeURL).not.toHaveBeenCalled();
+  act(() => useStore.getState().setUser(null));
+  expect(result.current.edit.sources).toHaveLength(0);
+  expect(result.current.edit.clips).toHaveLength(0);
+  expect(revokeURL).toHaveBeenCalledWith(source.url);
+  expectNoNetwork();
+});

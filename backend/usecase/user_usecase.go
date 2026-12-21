@@ -63,9 +63,20 @@ func NewUserUsecase(
 	signingKey,
 	hashKey []byte,
 ) IUserUsecase {
+	return newUserUsecase(ur, rtr, tx, uv, signingKey, hashKey, bcrypt.GenerateFromPassword)
+}
+
+func newUserUsecase(
+	ur repository.IUserRepository,
+	rtr repository.IRefreshTokenRepository,
+	tx repository.ITransaction,
+	uv validator.IUserValidator,
+	signingKey, hashKey []byte,
+	generate func([]byte, int) ([]byte, error),
+) IUserUsecase {
 
 	// 未登録アドレスでも同じコストで照合。登録済みかどうかを処理時間から推測されにくくする
-	dummy, err := bcrypt.GenerateFromPassword(
+	dummy, err := generate(
 		[]byte(rand.Text()),
 		bcrypt.DefaultCost,
 	)
@@ -246,6 +257,18 @@ func (uu *userUsecase) issue(
 	family string,
 	until time.Time,
 ) (AuthTokens, error) {
+	return uu.issueWithSigner(ctx, u, family, until, func(claims AccessClaims, key []byte) (string, error) {
+		return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
+	})
+}
+
+func (uu *userUsecase) issueWithSigner(
+	ctx context.Context,
+	u model.User,
+	family string,
+	until time.Time,
+	sign func(AccessClaims, []byte) (string, error),
+) (AuthTokens, error) {
 
 	// トークンの発行時刻を取得
 	now := time.Now().UTC()
@@ -265,10 +288,7 @@ func (uu *userUsecase) issue(
 	}
 
 	// HS256と秘密鍵を使用してJWTに署名。改ざんされていないことを検証できるAccessTokenを生成
-	access, err := jwt.NewWithClaims(
-		jwt.SigningMethodHS256,
-		claims,
-	).SignedString(uu.signingKey)
+	access, err := sign(claims, uu.signingKey)
 
 	if err != nil {
 		return AuthTokens{}, err

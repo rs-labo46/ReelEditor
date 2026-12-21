@@ -23,7 +23,7 @@ const useStore = create<State>()(
     }),
     {
       name: "reeleditor-auth",
-      enabled: import.meta.env.DEV,
+      enabled: import.meta.env.DEV && import.meta.env.MODE !== "test",
     },
   ),
 );

@@ -15,6 +15,10 @@ const csrfCookieName = "_csrf"
 
 // 信頼済みOriginを確認し、更新のリクエストではCookieとHeaderを照合する。
 func CSRF(origin string, production bool) echo.MiddlewareFunc {
+	return csrfWithRandom(origin, production, rand.Read)
+}
+
+func csrfWithRandom(origin string, production bool, read func([]byte) (int, error)) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			req := c.Request()
@@ -38,7 +42,7 @@ func CSRF(origin string, production bool) echo.MiddlewareFunc {
 			if req.Method == http.MethodGet && req.URL.Path == "/api/csrf" {
 				if token == "" {
 					data := make([]byte, 32)
-					if _, err := rand.Read(data); err != nil {
+					if _, err := read(data); err != nil {
 						return model.ErrUnavailable
 					}
 					token = base64.RawURLEncoding.EncodeToString(data)

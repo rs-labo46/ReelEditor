@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 
 	"reeleditor/config"
@@ -9,18 +10,24 @@ import (
 
 func main() {
 	c := config.LoadConfig()
-
-	conn, err := db.NewDB(c.DatabaseURL)
-	if err != nil {
-		log.Fatal("マイグレーション用DB接続に失敗しました")
+	if err := run(c.DatabaseURL); err != nil {
+		log.Fatal(err)
 	}
-
-	err = db.Migrate(conn)
-	db.CloseDB(conn)
-
-	if err != nil {
-		log.Fatal("マイグレーションに失敗しました")
-	}
-
 	log.Print("マイグレーションが完了しました")
+}
+
+func run(dsn string) error {
+	conn, err := db.NewDB(dsn)
+	if err != nil {
+		return errors.New("マイグレーション用DB接続に失敗しました")
+	}
+
+	defer db.CloseDB(conn)
+	err = db.Migrate(conn)
+
+	if err != nil {
+		return errors.New("マイグレーションに失敗しました")
+	}
+
+	return nil
 }
