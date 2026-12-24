@@ -100,3 +100,29 @@ it("204が必須の処理で200が返った場合は成功扱いしない", asyn
     http("/logout", "POST", { expectedStatus: 204 }),
   ).rejects.toMatchObject({ kind: "INVALID_RESPONSE" });
 });
+
+it.each([
+  [new AxiosError("", "ECONNABORTED"), "TIMEOUT"],
+  [new AxiosError("", "OTHER"), "REQUEST_FAILED"],
+  [new Error("unexpected"), "REQUEST_FAILED"],
+])("その他の通信失敗を分類する %#", async (cause, kind) => {
+  request.mockRejectedValueOnce(cause);
+  await expect(http("/config", "GET")).rejects.toMatchObject({ kind });
+});
+it("認証付きPOSTのヘッダーと中断通知を渡す", async () => {
+  reply(201, '{"ok":true}');
+  const body = { name: "test" };
+  const signal = new AbortController().signal;
+  await expect(http("/projects", "POST", { body, access: "token", csrf: "csrf", signal, expectedStatus: 201 })).resolves.toEqual({ ok: true });
+  expect(request).toHaveBeenCalledWith({ url: "/projects", method: "POST", data: body, headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer token", "X-CSRF-Token": "csrf" }, signal });
+});
+it("エラー応答に確認番号がない場合は空文字を返す", async () => {
+  reply(400, '{"code":42,"message":false}');
+  await expect(http("/config", "GET")).rejects.toMatchObject({ status: 400, code: "HTTP_ERROR", message: "処理に失敗しました", requestId: "" });
+});
+it("AxiosはHTTP異常応答も共通クライアントへ渡す設定", () => {
+  expect(axiosApi.defaults.validateStatus?.(503)).toBe(true);
+  expect(axiosApi.defaults.validateStatus?.(200)).toBe(true);
+  expect(axiosApi.defaults.withCredentials).toBe(true);
+  expect(axiosApi.defaults.baseURL).toBe("/api");
+});

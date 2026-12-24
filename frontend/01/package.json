@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "test:unit": "vitest run",
     "test:watch": "vitest",
-    "verify": "npm run lint && npm run test:unit && npm run build"
+    "verify": "npm run lint && npm run test:unit && npm run build",
+    "test:coverage": "vitest run --coverage --coverage.include=\"src/**/*.{ts,tsx}\" --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json --coverage.reporter=json-summary",
+    "test:coverage:check": "vitest run --coverage --coverage.include=\"src/**/*.{ts,tsx}\" --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json --coverage.reporter=json-summary --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.functions=100 --coverage.thresholds.lines=100",
+    "verify:coverage": "npm run lint && npm run test:coverage:check && npm run build"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",

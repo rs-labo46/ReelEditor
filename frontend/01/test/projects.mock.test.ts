@@ -267,3 +267,80 @@ describe("プロジェクトAPIモック", () => {
     expect(mock.projects.has(p.id)).toBe(true);
   });
 });
+
+it.each(["POST", "PATCH", "DELETE"] as const)("未認証の更新は拒否する: %s", async method => {
+  const p = await create("本人", "key-auth-mutation");
+  const r = await send(method, method === "POST" ? "" : `/${p.id}`, { name: "変更", version: "1", create_key: "second-key" }, { auth: false });
+  expect(r.status).toBe(401); expect(mock.projects.get(p.id)?.name).toBe("本人"); expect(mock.projects.size).toBe(1);
+});
+it.each(["PATCH", "DELETE"] as const)("CSRFのない変更を拒否する: %s", async method => {
+  const p = await create("本人", "key-csrf-mutation");
+  const r = await send(method, `/${p.id}`, { name: "変更", version: "1" }, { csrf: false });
+  expect(r.status).toBe(403); expect(mock.projects.get(p.id)?.name).toBe("本人");
+});
+it.each(["PATCH", "DELETE"] as const)("他人の変更・削除を拒否する: %s", async method => {
+  const p = await create("本人", "key-owner-mutation");
+  mock.user = { id: "2", name: "他人", email: "other@example.com" };
+  const r = await send(method, `/${p.id}`, { name: "変更", version: "1" });
+  expect(r.status).toBe(404); expect(mock.projects.get(p.id)?.name).toBe("本人");
+  expect(await (await send("GET")).json()).toMatchObject({ projects: [], used_slots: 0 });
+});
+it.each([{}, { name: 123, create_key: "valid-key" }, { name: "a", create_key: 1 }, { name: "a", create_key: "short" }, { name: "a", create_key: "a".repeat(129) }])("型や長さの不正な作成リクエストを拒否する: %j", async body => {
+  const r = await send("POST", "", body); expect(r.status).toBe(400); expect(mock.projects.size).toBe(0); expect(mock.createRequests.size).toBe(0);
+});
+it("削除済みの作成キーで再登録できない", async () => {
+  const p = await create("削除", "key-deleted-project");
+  expect((await send("DELETE", `/${p.id}`, { version: p.version })).status).toBe(204);
+  const r = await send("POST", "", { name: "削除", create_key: "key-deleted-project" });
+  expect(r.status).toBe(409); expect(await r.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" }); expect(mock.projects.size).toBe(0);
+});
+it("更新・削除の不正な版番号を拒否する", async () => {
+  const p = await create("元の名前", "key-invalid-version");
+  for (const method of ["PATCH", "DELETE"] as const) {
+    expect((await send(method, `/${p.id}`, { name: "新しい名前", version: 1 })).status).toBe(400);
+  }
+  expect((await send("PATCH", `/${p.id}`, { name: "", version: "1" })).status).toBe(400);
+  expect(mock.projects.get(p.id)).toMatchObject({ name: "元の名前", version: "1" });
+});
+it("第4編の詳細は削除待ち素材と内部のバイナリを返さない", async () => {
+  vi.stubEnv("VITE_MOCK_STAGE", "4");
+  try {
+    const p = await create("素材", "key-detail-media");
+    const s: MockSource = { id: "11", projectID: p.id, original_name: "a.mp4", state: "ready", size_bytes: 4, duration_us: 3000000, width: 720, height: 1280, rotation: 0, fps_num: 30, fps_den: 1, sar_num: 1, sar_den: 1, video_origin_us: 0, audio_offset_us: null, audio_layout: "", has_audio: false, sha256: "a".repeat(64), failure_code: null, delete_pending: false, upload_expires_at: null, bytes: new ArrayBuffer(4) };
+    mock.sources.set(s.id, s); mock.sources.set("12", { ...s, id: "12", delete_pending: true }); mock.sources.set("13", { ...s, id: "13", projectID: "other" });
+    const r = await send("GET", `/${p.id}`); expect(r.status).toBe(200);
+    const data = await r.json() as { project: { source_count: number }; sources: Record<string, unknown>[]; clips: unknown[] };
+    expect(data.project.source_count).toBe(1); expect(data.sources).toHaveLength(1); expect(data.sources[0]).toMatchObject({ id: "11" }); expect(data.sources[0]).not.toHaveProperty("bytes"); expect(data.sources[0]).not.toHaveProperty("projectID"); expect(data.clips).toEqual([]);
+  } finally { vi.unstubAllEnvs(); }
+});
+it("クリップが残っているプロジェクトを削除しない", async () => {
+  const p = await create("編集あり", "key-clip-delete");
+  mock.clips.set(p.id, [{ source_id: "1", start_us: 0, end_us: 1000000, crop_x: 5000, crop_y: 5000 }]);
+  const r = await send("DELETE", `/${p.id}`, { version: p.version }); expect(r.status).toBe(409); expect(await r.json()).toMatchObject({ code: "PROJECT_NOT_EMPTY" }); expect(mock.projects.has(p.id)).toBe(true);
+});
+
+it.each(["POST", "PATCH", "DELETE"] as const)("壊れたJSONの%sは更新を実行しない", async method => {
+  const p = await create("本人", "key-invalid-json");
+  const r = await fetch(BASE + (method === "POST" ? "" : `/${p.id}`), { method, headers: { Authorization: `Bearer ${mock.access}`, "X-CSRF-Token": mock.csrf, "Content-Type": "application/json" }, body: "{" });
+  expect(r.status).toBe(400); expect(mock.projects.get(p.id)).toMatchObject({ name: "本人", version: "1" }); expect(mock.projects.size).toBe(1);
+});
+
+it("プロジェクト詳細は認証ヘッダーがなければ返さない", async () => {
+  const p = await create("非公開の編集", "round6-private-project");
+  const response = await send("GET", `/${p.id}`, undefined, { auth: false });
+  expect(response.status).toBe(401);
+  expect(await response.json()).not.toHaveProperty("project");
+  expect(mock.projects.get(p.id)?.name).toBe("非公開の編集");
+});
+
+it("第3編の詳細応答には保存機能の素材とクリップを含めない", async () => {
+  vi.stubEnv("VITE_MOCK_STAGE", "3");
+  try {
+    const p = await create("第3編", "round6-stage3-detail");
+    const response = await send("GET", `/${p.id}`);
+    expect(response.status).toBe(200);
+    const data: unknown = await response.json();
+    expect(data).toMatchObject({ project: { id: p.id, name: "第3編" } });
+    expect(data).not.toHaveProperty("sources"); expect(data).not.toHaveProperty("clips");
+  } finally { vi.unstubAllEnvs(); }
+});

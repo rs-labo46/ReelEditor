@@ -95,3 +95,20 @@ it("二重送信を拒否し、退会受付成功後にだけキャッシュを�
   expect(result.current.error).toBe("");
   expect(client.getMutationCache().getAll()[0].state.variables).toBeUndefined();
 });
+
+it("空のパスワードまたは未認証では退会APIを送信しない", async () => {
+  const { result } = setup();
+  await act(async () => { expect(await result.current.submit("")).toBe(false); });
+  act(() => useStore.getState().setUser(null));
+  await act(async () => { expect(await result.current.submit("password123")).toBe(false); });
+  expect(retire).not.toHaveBeenCalled();
+});
+
+it("退会受付と同時に別利用者へ切り替わった場合は新利用者のキャッシュを消さない", async () => {
+  const { result, client, onComplete } = setup();
+  vi.mocked(retire).mockImplementationOnce(async () => { useStore.getState().setUser({ id: "2", name: "利用者2", email: "two@example.com" }); });
+  client.setQueryData(["projects", "2"], ["new"]);
+  await act(async () => { expect(await result.current.submit("password123")).toBe(true); });
+  expect(client.getQueryData(["projects", "2"])).toEqual(["new"]);
+  expect(useStore.getState().user?.id).toBe("2"); expect(onComplete).not.toHaveBeenCalled();
+});

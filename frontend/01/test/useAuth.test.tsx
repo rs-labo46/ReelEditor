@@ -140,3 +140,79 @@ describe("useAuth", () => {
     client.clear();
   });
 });
+
+it("登録・ログアウト成功時に前利用者のキャッシュを消す", async () => {
+  vi.mocked(api.signUp).mockResolvedValueOnce({ id: "1", name: "demo", email: "demo@example.com" });
+  const { client, wrapper } = createWrapper();
+  const { result, unmount } = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(result.current.checking).toBe(false));
+  client.setQueryData(["projects"], ["old"]);
+  client.setQueryData(["project", "1"], { id: "1" });
+  await act(async () => {
+    expect(await result.current.signUp({ name: "demo", email: "demo@example.com", password: "password123" })).toBe(true);
+  });
+  expect(result.current.notice).toBe("登録が完了し、自動ログインしました");
+  expect(client.getQueryData(["projects"])).toBeUndefined();
+  expect(client.getQueryData(["project", "1"])).toBeUndefined();
+  client.setQueryData(["projects"], ["new"]);
+  await act(async () => { await result.current.logout(); });
+  expect(result.current.notice).toBe("全端末からログアウトしました");
+  expect(client.getQueryData(["projects"])).toBeUndefined();
+  unmount(); client.clear();
+});
+it("起動時の復元失敗を表示し、再確認で復帰する", async () => {
+  vi.mocked(api.restore).mockRejectedValueOnce(new Error("復元失敗"));
+  const { wrapper, client } = createWrapper();
+  const { result, unmount } = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(result.current.checking).toBe(false));
+  expect(result.current.restoreError).toBe(true);
+  expect(result.current.error).toBe("復元失敗");
+  await act(async () => { await result.current.retry(); });
+  expect(result.current.checking).toBe(false);
+  expect(result.current.restoreError).toBe(false);
+  expect(result.current.error).toBe("");
+  unmount(); client.clear();
+});
+
+it("認証復元中は登録・ログイン・ログアウトを送信しない", async () => {
+  vi.clearAllMocks();
+  let finish: (user: null) => void = () => {};
+  vi.mocked(api.restore).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { client, wrapper } = createWrapper();
+  const { result, unmount } = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(api.restore).toHaveBeenCalledOnce());
+  expect(result.current.checking).toBe(true);
+  const input = { email: "demo@example.com", password: "password123" };
+  await act(async () => {
+    expect(await result.current.login(input)).toBe(false);
+    expect(await result.current.signUp({ ...input, name: "demo" })).toBe(false);
+    await result.current.logout();
+  });
+  expect(api.login).not.toHaveBeenCalled();
+  expect(api.signUp).not.toHaveBeenCalled();
+  expect(api.logoutAll).not.toHaveBeenCalled();
+  await act(async () => { finish(null); });
+  await waitFor(() => expect(result.current.checking).toBe(false));
+  unmount(); client.clear();
+});
+
+it("ログイン実行中の再送信を拒否し、完了後は再操作できる", async () => {
+  vi.clearAllMocks();
+  let finish: (user: { id: string; name: string; email: string }) => void = () => {};
+  const user = { id: "1", name: "demo", email: "demo@example.com" };
+  vi.mocked(api.login).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { client, wrapper } = createWrapper();
+  const { result, unmount } = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(result.current.checking).toBe(false));
+  const input = { email: user.email, password: "password123" };
+  let pending = Promise.resolve(false);
+  act(() => { pending = result.current.login(input); });
+  await waitFor(() => expect(api.login).toHaveBeenCalledOnce());
+  expect(await result.current.login(input)).toBe(false);
+  await act(async () => { finish(user); expect(await pending).toBe(true); });
+  expect(api.login).toHaveBeenCalledOnce();
+  vi.mocked(api.login).mockResolvedValueOnce(user);
+  await act(async () => { expect(await result.current.login(input)).toBe(true); });
+  expect(api.login).toHaveBeenCalledTimes(2);
+  unmount(); client.clear();
+});

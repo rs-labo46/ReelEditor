@@ -5,12 +5,14 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import axiosApi from "../src/api/axios";
+import { ApiError } from "../src/api/errors";
 import {
   acceptSession,
   authHttp,
   clearSession,
   csrfToken,
   sessionEpoch,
+  sessionRevision,
   sessionHttp,
 } from "../src/auth/session";
 
@@ -215,4 +217,49 @@ it("期限更新前のAccess Tokenへの遅延401で更新後の認証を消さ�
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("エラー情報がない場合は指定された代替メッセージを返す", async () => {
+  const ui = screen();
+  expect(await ui.result.current.handle(null, "保存できませんでした")).toBe("保存できませんでした");
+  expect(ui.result.current.path).toBe("/");
+});
+
+it("CSRFの拒否でも通信開始時の情報がなければ再取得しない", async () => {
+  const ui = screen();
+  const request = vi.spyOn(axiosApi, "request");
+  const error = new ApiError({ kind: "HTTP_ERROR", status: 403, code: "CSRF_INVALID" }, "拒否");
+  expect(await ui.result.current.handle(error)).toBe("拒否");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("前利用者のCSRF拒否を新しい利用者のセッションに適用しない", async () => {
+  login("1");
+  const error = new ApiError({ kind: "HTTP_ERROR", status: 403, code: "CSRF_INVALID" }, "拒否");
+  error.requestSession = { epoch: sessionEpoch(), revision: sessionRevision(), path: "/signup", authenticated: false };
+  login("2");
+  const ui = screen();
+  const request = vi.spyOn(axiosApi, "request");
+  expect(await ui.result.current.handle(error)).toBe("ログイン状態が変更されました");
+  expect(request).not.toHaveBeenCalled();
+  expect(useStore.getState().user?.id).toBe("2");
+});
+
+it("CSRF再取得に失敗した場合は操作を再送せず取得失敗を表示する", async () => {
+  const ui = screen();
+  const error = new ApiError({ kind: "HTTP_ERROR", status: 403, code: "CSRF_INVALID" }, "拒否");
+  error.requestSession = { epoch: sessionEpoch(), revision: sessionRevision(), path: "/signup", authenticated: false };
+  const request = vi.spyOn(axiosApi, "request").mockResolvedValueOnce(response(503, "UNAVAILABLE"));
+  expect(await ui.result.current.handle(error)).toBe("UNAVAILABLE");
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(ui.result.current.path).toBe("/");
+});
+
+it("CSRF再取得中に利用者が変わったら元の操作をやり直すよう促さない", async () => {
+  login("1"); const ui = screen();
+  const error = new ApiError({ kind: "HTTP_ERROR", status: 403, code: "CSRF_INVALID" }, "拒否");
+  error.requestSession = { epoch: sessionEpoch(), revision: sessionRevision(), path: "/signup", authenticated: false };
+  const request = vi.spyOn(axiosApi, "request").mockImplementationOnce(async () => { login("2"); return { status: 200, data: JSON.stringify({ csrf_token: "z".repeat(43) }) }; });
+  expect(await ui.result.current.handle(error)).toBe("ログイン状態が変更されました");
+  expect(request).toHaveBeenCalledOnce(); expect(useStore.getState().user?.id).toBe("2"); expect(ui.result.current.path).toBe("/");
 });

@@ -60,3 +60,9 @@ describe("ドラッグ中の位置計算", () => {
     });
   });
 });
+
+it("移動量0と左端より外のドラッグでは並び順を変えない", () => {
+  expect(dragPreview(equal, 0, 0)).toEqual({ to: 0, offset: 0, shift: 0 });
+  expect(dragPreview(equal, 0, -10)).toEqual({ to: 0, offset: 0, shift: 0 });
+  expect(dragPreview(equal, 1, 10)).toEqual({ to: 1, offset: 0, shift: 0 });
+});

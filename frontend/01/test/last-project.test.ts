@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   forgetProject,
   lastProject,
@@ -25,4 +25,25 @@ describe("最後に開いたプロジェクト", () => {
     forgetProject("1", "13");
     expect(lastProject("1")).toBe("12");
   });
+});
+
+it("不正な利用者IDや保存値を採用しない", () => {
+  rememberProject("../1", "12");
+  expect(lastProject("../1")).toBeNull();
+  expect(sessionStorage.length).toBe(0);
+  sessionStorage.setItem("reeleditor-last-project:1", "0");
+  expect(lastProject("1")).toBeNull();
+});
+
+it("ブラウザが記憶機能を拒否しても編集や保存を妨げない", () => {
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("denied", "QuotaExceededError"); });
+  try { expect(() => rememberProject("1", "12")).not.toThrow(); }
+  finally { spy.mockRestore(); }
+  rememberProject("1", "12");
+  const remove = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new DOMException("denied", "SecurityError"); });
+  try { expect(() => forgetProject("1", "12")).not.toThrow(); expect(lastProject("1")).toBe("12"); }
+  finally { remove.mockRestore(); }
+  const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("denied", "SecurityError"); });
+  try { expect(lastProject("1")).toBeNull(); }
+  finally { get.mockRestore(); }
 });

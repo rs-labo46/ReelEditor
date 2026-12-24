@@ -205,3 +205,38 @@ describe("MP4生成計画", () => {
     expect(args).toContain("[aout]");
   });
 });
+
+it("参照する素材が失われた計画ではFFmpeg引数を作らない", () => {
+  const p = createPlan(edit());
+  expect(() => renderArgs({ ...p, sources: [] })).toThrow("場面の元動画が見つかりません");
+});
+it("極端な画素比で必要な拡大が8192を超える場合は拒否する", () => {
+  const state = edit();
+  state.sources[0].info = { ...info, width: 1920, height: 1080, sampleAspectRatio: { num: 8, den: 1 } };
+  expect(() => renderArgs(createPlan(state))).toThrow("この画素比では書き出せません");
+});
+it("未対応音声配置の書き出しを拒否する", () => {
+  const state = edit();
+  state.sources[0].info = { ...info, hasAudio: true, audioCodec: "aac", audioLayout: "5.1", audioOffsetUs: 0 };
+  expect(() => renderArgs(createPlan(state))).toThrow("この音声配置には対応していません");
+});
+it("モノラルをステレオに統一し、場面の範囲外の音声は無音にする", () => {
+  const state = edit();
+  state.sources[0].info = { ...info, hasAudio: true, audioCodec: "aac", audioLayout: "mono", audioOffsetUs: 100_000 };
+  state.sources.push({ ...state.sources[0], localId: "second", info: { ...info, hasAudio: true, audioCodec: "aac", audioLayout: "stereo", audioOffsetUs: 8_000_000 } });
+  state.clips.push({ ...state.clips[0], id: "second-clip", sourceId: "second" });
+  const graph = option(renderArgs(createPlan(state)), "-filter_complex");
+  expect(graph).toContain("pan=stereo|c0=c0|c1=c0"); expect(graph).toContain("adelay=4800S:all=1");
+  expect(graph).not.toContain("[1:a:0]"); expect(graph).toContain("anullsrc=r=48000:cl=stereo");
+});
+
+it("1フレーム未満の場面に映像フレームが割り当たらない場合は後続映像を保持する", () => {
+  const state = edit();
+  state.clips[0].startUs = 0; state.clips[0].endUs = 1_000_001;
+  state.clips.push({ ...state.clips[0], id: "tiny", startUs: 2_000_000, endUs: 2_000_001 });
+  const p = createPlan(state);
+  expect(p.scenes[1].firstFrame).toBe(p.scenes[1].endFrame);
+  const graph = option(renderArgs(p), "-filter_complex");
+  expect(graph).toContain("[v0]"); expect(graph).not.toContain("[v1]");
+  expect(p.frameCount).toBe(31);
+});

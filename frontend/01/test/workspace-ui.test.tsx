@@ -305,3 +305,90 @@ describe("TOP画面の編集メニュー", () => {
     expect(renderMP4).not.toHaveBeenCalled();
   });
 });
+
+function exportedFile() {
+  return { blob: new Blob(["mp4"]), url: "blob:round4-output", filename: "round4.mp4", sizeBytes: 3, durationUs: 2_000_000, width: 720, height: 1280, fps: 30, hasAudio: false };
+}
+it("ダウンロード直前に版番号を再検査してからファイルを渡す", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockResolvedValue(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { expect(this.download).toBe("round4.mp4"); expect(this.href).toBe("blob:round4-output"); });
+  renderExport(); fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  fireEvent.click(await screen.findByRole("button", { name: "MP4をダウンロード" }));
+  await screen.findByText("ダウンロードを開始しました");
+  expect(detail).toHaveBeenCalledTimes(3); expect(click).toHaveBeenCalledOnce();
+});
+it("書き出し後にサーバーの版番号が変わった場合はダウンロードしない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit()); vi.mocked(renderMP4).mockResolvedValue(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  renderExport(); fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  const download = await screen.findByRole("button", { name: "MP4をダウンロード" });
+  vi.mocked(detail).mockResolvedValueOnce({ project: { ...project, version: "2" }, sources: [], clips: [] });
+  fireEvent.click(download); expect((await screen.findByRole("alert")).textContent).toContain("保存内容が更新されています");
+  expect(click).not.toHaveBeenCalled(); expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+it("完成直後の版番号不一致ではファイルURLを解放する", async () => {
+  useEditStore.getState().replaceEdit(savedEdit()); vi.mocked(renderMP4).mockResolvedValue(exportedFile());
+  vi.mocked(detail).mockResolvedValueOnce({ project, sources: [], clips: [] }).mockResolvedValueOnce({ project: { ...project, version: "2" }, sources: [], clips: [] });
+  renderExport(); fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("保存内容が更新されています");
+  expect(revokeURL).toHaveBeenCalledWith("blob:round4-output"); expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+it("書き出し中断後は完成動画を公開しない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockImplementation(async (_plan, _name, signal) => new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+  }));
+  renderExport(); fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  await waitFor(() => expect(renderMP4).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "書き出しを中断" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("書き出しを中断しました");
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+it("書き出し前に別利用者に切り替わった場合はレンダリングしない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(detail).mockImplementationOnce(async () => { useStore.getState().setUser({ id: "2", name: "別利用者", email: "two@example.com" }); return { project, sources: [], clips: [] }; });
+  renderExport(); fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("ログイン状態が変わりました");
+  expect(renderMP4).not.toHaveBeenCalled(); expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+
+it("書き出し中に編集番号が変わった場合は完成動画を破棄する", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockImplementationOnce(async () => {
+    const now = useEditStore.getState().edit; useEditStore.getState().replaceEdit({ ...now, revision: now.revision + 1 }); return exportedFile();
+  });
+  renderExport(); fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("書き出し中に編集内容が変わりました");
+  expect(revokeURL).toHaveBeenCalledWith("blob:round4-output"); expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+it("書き出し処理の通信失敗後は再試行できる", async () => {
+  useEditStore.getState().replaceEdit(savedEdit()); vi.mocked(renderMP4).mockRejectedValueOnce(new Error("変換失敗")).mockResolvedValueOnce(exportedFile());
+  renderExport(); const start = screen.getByRole("button", { name: "MP4を書き出す" }); fireEvent.click(start);
+  expect((await screen.findByRole("alert")).textContent).toBe("変換失敗"); await waitFor(() => expect(start).toHaveProperty("disabled", false));
+  // ダイアログを閉じてから再試行する。
+  const dialog = document.querySelector("dialog"); dialog?.close();
+  fireEvent.click(start); expect(await screen.findByRole("button", { name: "MP4をダウンロード" })).toBeTruthy(); expect(renderMP4).toHaveBeenCalledTimes(2);
+});
+it("ダウンロードの最終確認中に編集が進んだらファイルを渡さない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit()); vi.mocked(renderMP4).mockResolvedValue(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  renderExport(); fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" })); const download = await screen.findByRole("button", { name: "MP4をダウンロード" });
+  vi.mocked(detail).mockImplementationOnce(async () => { const now = useEditStore.getState().edit; useEditStore.getState().replaceEdit({ ...now, revision: now.revision + 1 }); return { project, sources: [], clips: [] }; });
+  fireEvent.click(download); expect((await screen.findByRole("alert")).textContent).toBe("保存後に動画をダウンロードしてください"); expect(click).not.toHaveBeenCalled(); expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
+});
+
+it("設定取得中にログアウトしたらプロジェクト詳細や書き出しに進まない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(getConfig).mockImplementationOnce(async () => {
+    useStore.getState().setUser(null);
+    return { stage: 5, min_password: 8, storage_origin: "https://example.com", saves: true, reads: true };
+  });
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("ログイン状態が変わりました");
+  expect(detail).not.toHaveBeenCalled();
+  expect(renderMP4).not.toHaveBeenCalled();
+});

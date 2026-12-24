@@ -103,3 +103,13 @@ it.each([3, 4, 5, 6])("第%i編の公開範囲を維持する", async (stage) =>
   });
   expect(source.status).toBe(stage >= 4 ? 401 : 404);
 });
+
+it("未定義APIは成功扱いせず501を返す", async () => {
+  await start(4);
+  const response = await fetch(`${base}/api/unknown`);
+  expect(response.status).toBe(501);
+  expect(await response.json()).toMatchObject({ code: "MOCK_NOT_DEFINED" });
+  const storage = await fetch(`${base}/__local-storage/unrecognized/path/extra`);
+  expect(storage.status).toBe(501);
+  expect(await storage.json()).toMatchObject({ code: "MOCK_NOT_DEFINED" });
+});

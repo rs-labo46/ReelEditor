@@ -196,3 +196,47 @@ describe("Projects画面", () => {
     );
   });
 });
+
+it("詳細表示中のプロジェクトを削除したら詳細を閉じる", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  renderProjects(); fireEvent.click(await screen.findByRole("button", { name: "詳細を見る" }));
+  await screen.findByRole("region", { name: "プロジェクト詳細" });
+  vi.mocked(project.list).mockResolvedValue({ ...list, projects: [], used_slots: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "削除" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "プロジェクト詳細" })).toBeNull());
+  expect(project.remove).toHaveBeenCalledExactlyOnceWith("1", "1");
+});
+it.each([null, "   "])("名前変更を取り消すか空白の場合は通信しない: %s", async value => {
+  vi.spyOn(window, "prompt").mockReturnValue(value);
+  renderProjects(); fireEvent.click(await screen.findByRole("button", { name: "名前変更" }));
+  expect(project.rename).not.toHaveBeenCalled();
+});
+it("作成に失敗した場合は入力を残し再操作できる", async () => {
+  vi.mocked(project.create).mockRejectedValueOnce(new Error("作成失敗"));
+  renderProjects(); await screen.findByText("旅行リール");
+  const input = screen.getByPlaceholderText("例：旅行リール");
+  fireEvent.change(input, { target: { value: "新規動画" } });
+  fireEvent.click(screen.getByRole("button", { name: "+ 作成する" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("作成失敗");
+  expect(input).toHaveProperty("value", "新規動画");
+});
+it.each(["rename", "remove"] as const)("%sに失敗した場合は一覧を維持してエラーを表示する", async method => {
+  vi.mocked(project[method]).mockRejectedValueOnce(new Error("更新失敗"));
+  vi.spyOn(window, "prompt").mockReturnValue("変更後"); vi.spyOn(window, "confirm").mockReturnValue(true);
+  renderProjects(); fireEvent.click(await screen.findByRole("button", { name: method === "rename" ? "名前変更" : "削除" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("更新失敗");
+  expect(screen.getByText("旅行リール")).toBeTruthy();
+});
+
+it("編集中のプロジェクトを識別し、詳細を閉じても現在の編集を示す", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
+  render(<MemoryRouter><QueryClientProvider client={client}><Projects activeId="1" /></QueryClientProvider></MemoryRouter>);
+  await screen.findByText("編集中");
+  fireEvent.click(screen.getByRole("button", { name: "詳細を見る" }));
+  await screen.findByRole("region", { name: "プロジェクト詳細" });
+  await waitFor(() => expect(project.detail).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "詳細を閉じる" }));
+  expect(screen.queryByRole("region", { name: "プロジェクト詳細" })).toBeNull();
+  expect(screen.getByText("編集中")).toBeTruthy();
+  expect(project.detail).toHaveBeenCalledOnce();
+});

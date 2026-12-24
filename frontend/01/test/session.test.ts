@@ -5,6 +5,7 @@ import { ApiError } from "../src/api/errors";
 import useStore from "../src/store";
 import {
   acceptSession,
+  csrfToken,
   clearSession,
   sessionEpoch,
   sessionHttp,
@@ -443,4 +444,82 @@ it("ログアウトと期限切れの認証必須APIが競合しても失効後�
     "/logout",
   ]);
   expect(useStore.getState().user).toBeNull();
+});
+
+it("Web Locks未対応では認証更新を拒否し通信しない", async () => {
+  vi.stubGlobal("navigator", {});
+  await expect(restore()).rejects.toMatchObject({ kind: "UNSUPPORTED_BROWSER" });
+  expect(http).not.toHaveBeenCalled();
+});
+it("復元処理中に利用者が変われば古い応答を破棄する", async () => {
+  serialLocks();
+  vi.mocked(http).mockResolvedValueOnce({ csrf_token: csrf }).mockImplementationOnce(async () => {
+    acceptSession({ ...auth, user: { ...auth.user, id: "2" } }, sessionEpoch());
+    return auth;
+  });
+  await expect(restore()).resolves.toBeNull();
+  expect(useStore.getState().user?.id).toBe("2");
+});
+it("Refresh開始から15分経過した応答のトークンを送信しない", async () => {
+  serialLocks();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  acceptSession(auth, sessionEpoch());
+  clock.mockReturnValue(1_901_000);
+  vi.mocked(http).mockResolvedValueOnce({ csrf_token: csrf }).mockImplementationOnce(async () => {
+    clock.mockReturnValue(2_801_000);
+    return renewed;
+  });
+  await expect(sessionHttp("/me", "GET")).rejects.toMatchObject({ kind: "REQUEST_FAILED" });
+  expect(http).toHaveBeenCalledTimes(2);
+});
+
+it("ロック待機中に別の処理が同じ認証を更新した場合はRefreshを重複送信しない", async () => {
+  serialLocks();
+  advanceSession();
+  // 先に認証必須APIがロックを取得し、起動時復元が同じ世代で後ろに並ぶ。
+  let begin: () => void = () => {};
+  const started = new Promise<void>(resolve => { begin = resolve; });
+  let finish: (auth: AuthView) => void = () => {};
+  vi.mocked(http).mockReset().mockImplementation(async path => {
+    if (path === "/csrf") return { csrf_token: csrf };
+    if (path === "/refresh") { begin(); return new Promise<AuthView>(resolve => { finish = resolve; }); }
+    return { user: auth.user };
+  });
+  const operation = sessionHttp("/me", "GET");
+  await started;
+  const restoring = restore();
+  finish(renewed);
+  await expect(restoring).resolves.toEqual(auth.user);
+  await expect(operation).resolves.toEqual({ user: auth.user });
+  expect(vi.mocked(http).mock.calls.filter(([path]) => path === "/refresh")).toHaveLength(1);
+});
+
+it("古い利用者のCSRF取得完了で新しい取得を破棄しない", async () => {
+  let oldFinish: (value: { csrf_token: string }) => void = () => {};
+  let newFinish: (value: { csrf_token: string }) => void = () => {};
+  vi.mocked(http).mockReturnValueOnce(new Promise(resolve => { oldFinish = resolve; })).mockReturnValueOnce(new Promise(resolve => { newFinish = resolve; }));
+  const previous = csrfToken();
+  const rejected = expect(previous).rejects.toMatchObject({ kind: "SESSION_CHANGED" });
+  clearSession(false);
+  const current = csrfToken();
+  oldFinish({ csrf_token: csrf });
+  await rejected;
+  const shared = csrfToken();
+  newFinish({ csrf_token: "d".repeat(43) });
+  await expect(Promise.all([current, shared])).resolves.toEqual(["d".repeat(43), "d".repeat(43)]);
+  expect(http).toHaveBeenCalledTimes(2);
+});
+
+it("古い復元処理の終了後も新しい認証世代の復元処理を共有する", async () => {
+  vi.stubGlobal("navigator", { locks: { request: (_name: string, action: () => Promise<unknown>) => action() } });
+  let oldFinish: (value: unknown) => void = () => {};
+  let newFinish: (value: unknown) => void = () => {};
+  const oldCsrf = new Promise<unknown>(resolve => { oldFinish = resolve; });
+  const newCsrf = new Promise<unknown>(resolve => { newFinish = resolve; });
+  vi.mocked(http).mockReturnValueOnce(oldCsrf).mockReturnValueOnce(newCsrf).mockResolvedValueOnce(auth);
+  const old = restore(); clearSession(false); const current = restore();
+  oldFinish({ csrf_token: csrf }); await expect(old).resolves.toBeNull();
+  expect(restore()).toBe(current);
+  newFinish({ csrf_token: csrf }); await expect(current).resolves.toEqual(auth.user);
+  expect(vi.mocked(http).mock.calls.filter(([path]) => path === "/refresh")).toHaveLength(1);
 });

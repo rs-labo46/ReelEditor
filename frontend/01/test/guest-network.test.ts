@@ -209,3 +209,77 @@ it("ゲストからログインすると編集を保持し、ログアウトで�
   expect(revokeURL).toHaveBeenCalledWith(source.url);
   expectNoNetwork();
 });
+
+it("編集処理の例外では編集状態を変更しない", () => {
+  const { result } = renderHook(useLocalEdit);
+  const original = result.current.edit;
+  act(() => result.current.apply(() => { throw new Error("編集拒否"); }));
+  expect(result.current.error).toBe("編集拒否");
+  expect(result.current.edit).toBe(original);
+  act(() => result.current.apply(() => { throw "unexpected"; }));
+  expect(result.current.error).toBe("編集に失敗しました");
+  expect(result.current.edit).toBe(original);
+  expectNoNetwork();
+});
+it("1本の検査失敗で他の正常な動画まで破棄しない", async () => {
+  const { result } = renderHook(useLocalEdit);
+  probe.mockRejectedValueOnce(new Error("形式不正"));
+  act(() => result.current.addFiles([video("bad.mp4"), video("good.mp4")]));
+  await waitFor(() => {
+    expect(result.current.busy).toBe(false);
+    expect(result.current.edit.sources).toHaveLength(1);
+    expect(result.current.error).toContain("bad.mp4：形式不正");
+  });
+  expect(result.current.edit.sources[0].file.name).toBe("good.mp4");
+  expect(createURL).toHaveBeenCalledOnce();
+  expectNoNetwork();
+});
+
+it("動画検査中の追加と編集を拒否し、検査完了後にだけ反映する", async () => {
+  let finish: (value: MediaInfo) => void = () => {};
+  probe.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { result } = renderHook(useLocalEdit);
+  const first = video("first.mp4");
+  act(() => result.current.addFiles([first]));
+  expect(result.current.busy).toBe(true);
+  const edit = vi.fn((state: ReturnType<typeof useEditStore.getState>["edit"]) => state);
+  act(() => { result.current.addFiles([video("second.mp4")]); result.current.apply(edit); });
+  expect(probe).toHaveBeenCalledOnce();
+  expect(edit).not.toHaveBeenCalled();
+  await act(async () => { finish({ ...info, sizeBytes: first.size }); });
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  expect(result.current.edit.sources.map(s => s.file.name)).toEqual(["first.mp4"]);
+  expectNoNetwork();
+});
+
+it("検査がError以外で失敗しても安全なメッセージで表示する", async () => {
+  probe.mockRejectedValueOnce(null);
+  const { result } = renderHook(useLocalEdit);
+  act(() => result.current.addFiles([video("bad.mp4")]));
+  await waitFor(() => expect(result.current.error).toBe("bad.mp4：検査失敗"));
+  expect(result.current.edit.sources).toHaveLength(0);
+  expect(result.current.busy).toBe(false);
+  expectNoNetwork();
+});
+
+it("素材追加時にIDが衝突した場合は新しいURLだけ解放する", async () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(id);
+  const { result } = renderHook(useLocalEdit);
+  act(() => result.current.addFiles([video("first.mp4"), video("duplicate.mp4")]));
+  await waitFor(() => expect(result.current.busy).toBe(false));
+  expect(result.current.edit.sources.map(s => s.file.name)).toEqual(["first.mp4"]);
+  expect(result.current.error).toContain("duplicate.mp4");
+  expect(revokeURL).toHaveBeenCalledWith("blob:2");
+  expect(revokeURL).not.toHaveBeenCalledWith("blob:1");
+  expectNoNetwork();
+});
+
+it("動画検査がError以外で拒否された場合も理由を表示して通信しない", async () => {
+  probe.mockRejectedValueOnce("decoder rejected");
+  const { result } = renderHook(useLocalEdit);
+  act(() => result.current.addFiles([video("broken.mp4")]));
+  await waitFor(() => expect(result.current.error).toContain("broken.mp4：検査失敗"));
+  expect(result.current.busy).toBe(false); expect(result.current.edit.sources).toHaveLength(0);
+  expect(createURL).not.toHaveBeenCalled(); expectNoNetwork();
+});

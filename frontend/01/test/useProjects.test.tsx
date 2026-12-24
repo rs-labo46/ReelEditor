@@ -250,3 +250,69 @@ describe("useProjects / useProject", () => {
     expect(result.current.error).toBeNull();
   });
 });
+
+it.each(["create", "rename", "remove"] as const)("利用者変更後の%s成功で古いキャッシュを更新しない", async method => {
+  const { wrapper, client } = createWrapper();
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  const { result } = renderHook(() => useProjects(), { wrapper });
+  await waitFor(() => expect(result.current.items).toEqual(items));
+  let finish: () => void = () => {};
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  vi.mocked(project.create).mockImplementation(async () => { await gate; return sample; });
+  vi.mocked(project.rename).mockImplementation(async () => { await gate; return sample; });
+  vi.mocked(project.remove).mockImplementation(async () => { await gate; });
+  let pending: Promise<unknown> = Promise.resolve();
+  act(() => {
+    pending = method === "create" ? result.current.create("動画") : method === "rename" ? result.current.rename("1", "1", "動画") : result.current.remove("1", "1");
+  });
+  await waitFor(() => expect(project[method]).toHaveBeenCalledOnce());
+  act(() => useStore.getState().setUser({ id: "2", name: "別利用者", email: "two@example.com" }));
+  await act(async () => { finish(); await pending; });
+  expect(invalidate).not.toHaveBeenCalled();
+  expect(result.current.error).toBeNull();
+});
+it("未認証の直接操作を拒否し更新APIを呼ばない", async () => {
+  useStore.getState().setUser(null);
+  const { wrapper } = createWrapper(); const { result } = renderHook(useProjects, { wrapper });
+  await act(async () => { await expect(result.current.create("動画")).rejects.toThrow("ログイン状態が変更されました"); });
+  expect(project.create).not.toHaveBeenCalled();
+});
+it("未選択の詳細を手動再取得しても詳細APIを呼ばない", async () => {
+  const { wrapper } = createWrapper(); const { result } = renderHook(() => useProject(null), { wrapper });
+  await act(async () => { const response = await result.current.refetch(); expect(response.error?.message).toBe("プロジェクトが未選択です"); });
+  expect(project.detail).not.toHaveBeenCalled();
+});
+it("エラー処理中の利用者変更で前利用者のエラーを表示しない", async () => {
+  let finish: (value: string) => void = () => {};
+  const handle = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+  vi.spyOn(errors, "useError").mockReturnValue({ switchErrorHandling: handle });
+  vi.mocked(project.rename).mockRejectedValueOnce(new Error("更新失敗"));
+  const { wrapper } = createWrapper(); const { result } = renderHook(useProjects, { wrapper });
+  await waitFor(() => expect(result.current.items).toEqual(items));
+  let pending: Promise<unknown> = Promise.resolve();
+  act(() => { pending = result.current.rename("1", "1", "変更").catch(() => {}); });
+  await waitFor(() => expect(handle).toHaveBeenCalledOnce());
+  act(() => useStore.getState().setUser({ id: "2", name: "別利用者", email: "two@example.com" }));
+  await act(async () => { finish("古いエラー"); await pending; });
+  expect(result.current.error).toBeNull();
+});
+
+it("未認証では詳細IDが指定されても取得しない", async () => {
+  useStore.getState().setUser(null);
+  const { wrapper, client } = createWrapper();
+  const { result } = renderHook(() => useProject("1"), { wrapper });
+  await act(async () => {});
+  expect(result.current.fetchStatus).toBe("idle");
+  expect(project.detail).not.toHaveBeenCalled();
+  expect(client.getQueryData(["project", null, "1"])).toBeUndefined();
+});
+
+it("未選択の詳細を明示的に再取得してもAPIを呼び出さない", async () => {
+  const { wrapper } = createWrapper();
+  const { result } = renderHook(() => useProject(null), { wrapper });
+  await act(async () => {
+    const response = await result.current.refetch();
+    expect(response.error?.message).toBe("プロジェクトが未選択です");
+  });
+  expect(project.detail).not.toHaveBeenCalled();
+});
