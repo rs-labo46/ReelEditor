@@ -71,7 +71,7 @@ func TestMigrationMainSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.CloseDB(conn)
-	if !conn.Migrator().HasTable(&model.User{}) || !conn.Migrator().HasTable(&model.RefreshToken{}) || !conn.Migrator().HasTable(&model.RateLimit{}) {
+	if !conn.Migrator().HasTable(&model.User{}) || !conn.Migrator().HasTable(&model.RefreshToken{}) || !conn.Migrator().HasTable(&model.RateLimit{}) || !conn.Migrator().HasTable(&model.Project{}) {
 		t.Fatal("migration did not create all tables")
 	}
 }

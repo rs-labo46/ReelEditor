@@ -59,43 +59,51 @@
 				
 				<option value="file1">reeleditor/controller/config_controller.go (100.0%)</option>
 				
-				<option value="file2">reeleditor/controller/response.go (100.0%)</option>
+				<option value="file2">reeleditor/controller/project_controller.go (100.0%)</option>
 				
-				<option value="file3">reeleditor/controller/user_controller.go (100.0%)</option>
+				<option value="file3">reeleditor/controller/response.go (100.0%)</option>
 				
-				<option value="file4">reeleditor/db/db.go (100.0%)</option>
+				<option value="file4">reeleditor/controller/user_controller.go (100.0%)</option>
 				
-				<option value="file5">reeleditor/db/migrate.go (100.0%)</option>
+				<option value="file5">reeleditor/db/db.go (100.0%)</option>
 				
-				<option value="file6">reeleditor/main.go (23.3%)</option>
+				<option value="file6">reeleditor/db/migrate.go (100.0%)</option>
 				
-				<option value="file7">reeleditor/middleware/csrf_middleware.go (100.0%)</option>
+				<option value="file7">reeleditor/main.go (100.0%)</option>
 				
-				<option value="file8">reeleditor/middleware/ratelimit_middleware.go (100.0%)</option>
+				<option value="file8">reeleditor/middleware/csrf_middleware.go (100.0%)</option>
 				
-				<option value="file9">reeleditor/middleware/token_version_middleware.go (100.0%)</option>
+				<option value="file9">reeleditor/middleware/ratelimit_middleware.go (100.0%)</option>
 				
-				<option value="file10">reeleditor/migrate/main.go (100.0%)</option>
+				<option value="file10">reeleditor/middleware/token_version_middleware.go (100.0%)</option>
 				
-				<option value="file11">reeleditor/model/error.go (100.0%)</option>
+				<option value="file11">reeleditor/migrate/main.go (100.0%)</option>
 				
-				<option value="file12">reeleditor/model/user.go (100.0%)</option>
+				<option value="file12">reeleditor/model/error.go (100.0%)</option>
 				
-				<option value="file13">reeleditor/repository/ratelimit_repository.go (100.0%)</option>
+				<option value="file13">reeleditor/model/user.go (100.0%)</option>
 				
-				<option value="file14">reeleditor/repository/refresh_token_repository.go (100.0%)</option>
+				<option value="file14">reeleditor/repository/project_repository.go (100.0%)</option>
 				
-				<option value="file15">reeleditor/repository/transaction.go (100.0%)</option>
+				<option value="file15">reeleditor/repository/ratelimit_repository.go (100.0%)</option>
 				
-				<option value="file16">reeleditor/repository/user_repository.go (100.0%)</option>
+				<option value="file16">reeleditor/repository/refresh_token_repository.go (100.0%)</option>
 				
-				<option value="file17">reeleditor/router/router.go (100.0%)</option>
+				<option value="file17">reeleditor/repository/transaction.go (100.0%)</option>
 				
-				<option value="file18">reeleditor/usecase/ratelimit_usecase.go (100.0%)</option>
+				<option value="file18">reeleditor/repository/user_repository.go (100.0%)</option>
 				
-				<option value="file19">reeleditor/usecase/user_usecase.go (100.0%)</option>
+				<option value="file19">reeleditor/router/router.go (100.0%)</option>
 				
-				<option value="file20">reeleditor/validator/user_validator.go (100.0%)</option>
+				<option value="file20">reeleditor/usecase/project_usecase.go (100.0%)</option>
+				
+				<option value="file21">reeleditor/usecase/ratelimit_usecase.go (100.0%)</option>
+				
+				<option value="file22">reeleditor/usecase/user_usecase.go (100.0%)</option>
+				
+				<option value="file23">reeleditor/validator/project_validator.go (100.0%)</option>
+				
+				<option value="file24">reeleditor/validator/user_validator.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -136,7 +144,7 @@ type Config struct {
 }
 
 // 環境変数を取得し、サーバーの起動に必要な設定を検証する。
-func LoadConfig() Config <span class="cov10" title="13">{
+func LoadConfig() Config <span class="cov10" title="14">{
 
         c := Config{
                 Origin:      os.Getenv("FE_URL"),
@@ -153,7 +161,7 @@ func LoadConfig() Config <span class="cov10" title="13">{
         }</span>
 
         // フロントエンドのOriginを検証する。
-        <span class="cov9" title="12">u, err := url.Parse(c.Origin)
+        <span class="cov9" title="13">u, err := url.Parse(c.Origin)
 
         if err != nil ||
                 u.Hostname() == "" ||
@@ -166,12 +174,12 @@ func LoadConfig() Config <span class="cov10" title="13">{
         }</span>
 
         // DB接続情報が設定されているか確認する。
-        <span class="cov8" title="8">if c.DatabaseURL == "" </span><span class="cov1" title="1">{
+        <span class="cov8" title="9">if c.DatabaseURL == "" </span><span class="cov1" title="1">{
                 log.Fatal("DATABASE_URL を設定してください")
         }</span>
 
         // 本番環境のDB接続設定を検証する。
-        <span class="cov7" title="7">if c.Production </span><span class="cov3" title="2">{
+        <span class="cov8" title="8">if c.Production </span><span class="cov3" title="2">{
                 dsn, err := url.Parse(c.DatabaseURL)
 
                 if err != nil ||
@@ -185,7 +193,7 @@ func LoadConfig() Config <span class="cov10" title="13">{
         }
 
         // 秘密鍵の長さと重複を検証する。
-        <span class="cov7" title="6">if len(c.JWTKey) &lt; 32 ||
+        <span class="cov7" title="7">if len(c.JWTKey) &lt; 32 ||
                 len(c.RefreshKey) &lt; 32 ||
                 len(c.RateKey) &lt; 32 ||
                 string(c.JWTKey) == string(c.RefreshKey) ||
@@ -195,7 +203,7 @@ func LoadConfig() Config <span class="cov10" title="13">{
                 log.Fatal("3種類の独立した32バイト以上の秘密鍵が必要です")
         }</span>
 
-        <span class="cov5" title="4">return c</span>
+        <span class="cov6" title="5">return c</span>
 }
 </pre>
 		
@@ -217,17 +225,120 @@ type configController struct {
         config model.ConfigResponse
 }
 
-func NewConfigController(config model.ConfigResponse) IConfigController <span class="cov10" title="8">{
+func NewConfigController(config model.ConfigResponse) IConfigController <span class="cov10" title="24">{
         return &amp;configController{config: config}
 }</span>
 
 // クライアントに公開する設定情報を返す。
-func (cc *configController) Config(c echo.Context) error <span class="cov1" title="1">{
+func (cc *configController) Config(c echo.Context) error <span class="cov2" title="2">{
         return c.JSON(http.StatusOK, cc.config)
 }</span>
 </pre>
 		
 		<pre class="file" id="file2" style="display: none">package controller
+
+import (
+        "net/http"
+        "strconv"
+
+        "reeleditor/model"
+        "reeleditor/usecase"
+
+        "github.com/labstack/echo/v4"
+)
+
+type IProjectController interface {
+        GetAllProjects(echo.Context) error
+        GetProjectByID(echo.Context) error
+        CreateProject(echo.Context) error
+        UpdateProject(echo.Context) error
+        DeleteProject(echo.Context) error
+}
+
+type projectController struct{ pu usecase.IProjectUsecase }
+
+func NewProjectController(pu usecase.IProjectUsecase) IProjectController <span class="cov10" title="36">{
+        return &amp;projectController{pu}
+}</span>
+
+func paramID(c echo.Context, key string) (uint64, error) <span class="cov8" title="24">{
+        raw := c.Param(key)
+        id, err := strconv.ParseUint(raw, 10, 63)
+        if err != nil || id == 0 || strconv.FormatUint(id, 10) != raw </span><span class="cov3" title="3">{
+                return 0, model.ErrInvalid
+        }</span>
+        <span class="cov8" title="21">return id, nil</span>
+}
+
+func (pc *projectController) GetAllProjects(c echo.Context) error <span class="cov6" title="10">{
+        list, err := pc.pu.GetAllProjects(c.Request().Context(), session(c))
+        if err != nil </span><span class="cov1" title="1">{
+                return err
+        }</span>
+        <span class="cov6" title="9">return c.JSON(http.StatusOK, list)</span>
+}
+
+func (pc *projectController) GetProjectByID(c echo.Context) error <span class="cov5" title="7">{
+        id, err := paramID(c, "projectId")
+        if err != nil </span><span class="cov1" title="1">{
+                return err
+        }</span>
+        <span class="cov5" title="6">detail, err := pc.pu.GetProjectByID(c.Request().Context(), session(c), id)
+        if err != nil </span><span class="cov3" title="3">{
+                return err
+        }</span>
+        <span class="cov3" title="3">return c.JSON(http.StatusOK, detail)</span>
+}
+
+func (pc *projectController) CreateProject(c echo.Context) error <span class="cov7" title="15">{
+        var in model.CreateProjectInput
+        if err := decode(c, &amp;in); err != nil </span><span class="cov3" title="3">{
+                return err
+        }</span>
+        <span class="cov7" title="12">p, created, err := pc.pu.CreateProject(c.Request().Context(), session(c), in)
+        if err != nil </span><span class="cov5" title="5">{
+                return err
+        }</span>
+        <span class="cov5" title="7">status := http.StatusOK
+        if created </span><span class="cov5" title="5">{
+                status = http.StatusCreated
+        }</span>
+        <span class="cov5" title="7">return c.JSON(status, map[string]model.Project{"project": p})</span>
+}
+
+func (pc *projectController) UpdateProject(c echo.Context) error <span class="cov6" title="8">{
+        id, err := paramID(c, "projectId")
+        if err != nil </span><span class="cov1" title="1">{
+                return err
+        }</span>
+        <span class="cov5" title="7">var in model.RenameProjectInput
+        if err := decode(c, &amp;in); err != nil </span><span class="cov1" title="1">{
+                return err
+        }</span>
+        <span class="cov5" title="6">p, err := pc.pu.UpdateProject(c.Request().Context(), session(c), id, in)
+        if err != nil </span><span class="cov3" title="3">{
+                return err
+        }</span>
+        <span class="cov3" title="3">return c.JSON(http.StatusOK, map[string]model.Project{"project": p})</span>
+}
+
+func (pc *projectController) DeleteProject(c echo.Context) error <span class="cov6" title="9">{
+        id, err := paramID(c, "projectId")
+        if err != nil </span><span class="cov1" title="1">{
+                return err
+        }</span>
+        <span class="cov6" title="8">var in model.VersionInput
+        if err := decode(c, &amp;in); err != nil </span><span class="cov1" title="1">{
+                return err
+        }</span>
+        <span class="cov5" title="7">if err := pc.pu.DeleteProject(c.Request().Context(), session(c), id, in); err != nil </span><span class="cov4" title="4">{
+                return err
+        }</span>
+        <span class="cov3" title="3">return c.NoContent(http.StatusNoContent)</span>
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package controller
 
 import (
         "encoding/json"
@@ -242,67 +353,68 @@ import (
 )
 
 type requestBody interface {
-        model.LoginInput | model.SignupInput
+        model.LoginInput | model.SignupInput | model.CreateProjectInput |
+                model.RenameProjectInput | model.VersionInput
 }
 
 // 1つのJSONだけを受け取り、想定外のフィールドを拒否する。
-func decode[T requestBody](c echo.Context, in *T) error <span class="cov8" title="32">{
+func decode[T requestBody](c echo.Context, in *T) error <span class="cov9" title="64">{
         r := c.Request()
         typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-        if err != nil || typ != "application/json" </span><span class="cov5" title="8">{
+        if err != nil || typ != "application/json" </span><span class="cov5" title="9">{
                 return model.ErrInvalid
         }</span>
-        <span class="cov7" title="24">dec := json.NewDecoder(r.Body)
+        <span class="cov8" title="55">dec := json.NewDecoder(r.Body)
         dec.DisallowUnknownFields()
-        if dec.Decode(in) != nil || dec.Decode(&amp;struct{}{}) != io.EOF </span><span class="cov6" title="12">{
+        if dec.Decode(in) != nil || dec.Decode(&amp;struct{}{}) != io.EOF </span><span class="cov6" title="16">{
                 return model.ErrInvalid
         }</span>
-        <span class="cov6" title="12">return nil</span>
+        <span class="cov8" title="39">return nil</span>
 }
 
-func session(c echo.Context) model.Session <span class="cov4" title="6">{
+func session(c echo.Context) model.Session <span class="cov8" title="48">{
         s, _ := c.Get("session").(model.Session)
         return s
 }</span>
 
-func ErrorHandler(err error, c echo.Context) <span class="cov10" title="61">{
-        if c.Response().Committed </span><span class="cov6" title="12">{
+func ErrorHandler(err error, c echo.Context) <span class="cov10" title="96">{
+        if c.Response().Committed </span><span class="cov5" title="12">{
                 return
         }</span>
-        <span class="cov9" title="49">var app *model.AppError
+        <span class="cov9" title="84">var app *model.AppError
         var he *echo.HTTPError
         status := http.StatusInternalServerError
-        if errors.As(err, &amp;app) </span><span class="cov8" title="31">{
+        if errors.As(err, &amp;app) </span><span class="cov9" title="65">{
                 switch app.Code </span>{
-                case "INVALID_INPUT":<span class="cov1" title="1">
+                case "INVALID_INPUT":<span class="cov5" title="9">
                         status = 400</span>
-                case "AUTH_REQUIRED", "AUTH_FAILED":<span class="cov7" title="23">
+                case "AUTH_REQUIRED", "AUTH_FAILED":<span class="cov7" title="28">
                         status = 401</span>
-                case "CSRF_INVALID":<span class="cov2" title="2">
+                case "CSRF_INVALID":<span class="cov4" title="6">
                         status = 403</span>
-                case "NOT_FOUND":<span class="cov1" title="1">
+                case "NOT_FOUND":<span class="cov4" title="6">
                         status = 404</span>
-                case "EMAIL_USED":<span class="cov1" title="1">
+                case "EMAIL_USED", "PROJECT_LIMIT", "VERSION_CONFLICT", "PROJECT_NOT_EMPTY", "IDEMPOTENCY_CONFLICT":<span class="cov5" title="11">
                         status = 409</span>
-                case "RATE_LIMITED":<span class="cov2" title="2">
+                case "RATE_LIMITED":<span class="cov3" title="3">
                         status = 429</span>
-                case "UNAVAILABLE":<span class="cov1" title="1">
+                case "UNAVAILABLE":<span class="cov2" title="2">
                         status = 503</span>
                 }
-        } else<span class="cov7" title="18"> if errors.As(err, &amp;he) &amp;&amp; he.Code &gt;= 400 &amp;&amp; he.Code &lt; 500 </span><span class="cov7" title="16">{
+        } else<span class="cov6" title="19"> if errors.As(err, &amp;he) &amp;&amp; he.Code &gt;= 400 &amp;&amp; he.Code &lt; 500 </span><span class="cov6" title="17">{
                 status = he.Code
                 app = model.ErrInvalid
-                if status == 404 </span><span class="cov6" title="12">{
+                if status == 404 </span><span class="cov5" title="12">{
                         app = model.ErrNotFound
                 }</span>
         } else<span class="cov2" title="2"> {
                 app = model.ErrUnavailable
         }</span>
-        <span class="cov9" title="49">id := c.Response().Header().Get("X-Request-ID")
-        if status &gt;= 500 </span><span class="cov3" title="3">{
+        <span class="cov9" title="84">id := c.Response().Header().Get("X-Request-ID")
+        if status &gt;= 500 </span><span class="cov3" title="4">{
                 c.Logger().Errorf("request_id=%s route=%s error_type=%T", id, c.Path(), err)
         }</span>
-        <span class="cov9" title="49">_ = c.JSON(status, model.ErrorResponse{
+        <span class="cov9" title="84">_ = c.JSON(status, model.ErrorResponse{
                 Code:      app.Code,
                 Message:   app.Message,
                 RequestID: id,
@@ -310,7 +422,7 @@ func ErrorHandler(err error, c echo.Context) <span class="cov10" title="61">{
 }
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package controller
+		<pre class="file" id="file4" style="display: none">package controller
 
 import (
         "errors"
@@ -343,7 +455,7 @@ type userController struct {
 func NewUserController(
         uu usecase.IUserUsecase,
         production bool,
-) IUserController <span class="cov8" title="10">{
+) IUserController <span class="cov10" title="26">{
 
         return &amp;userController{
                 uu:         uu,
@@ -352,14 +464,14 @@ func NewUserController(
 }</span>
 
 // CSRF Tokenを取得する。
-func (uc *userController) CsrfToken(c echo.Context) error <span class="cov7" title="7">{
+func (uc *userController) CsrfToken(c echo.Context) error <span class="cov9" title="21">{
 
         token, ok := c.Get("csrf").(string)
-        if !ok || token == "" </span><span class="cov5" title="4">{
+        if !ok || token == "" </span><span class="cov4" title="4">{
                 return model.ErrUnavailable
         }</span>
 
-        <span class="cov4" title="3">c.Response().Header().Set("Cache-Control", "no-store")
+        <span class="cov8" title="17">c.Response().Header().Set("Cache-Control", "no-store")
 
         return c.JSON(http.StatusOK, map[string]string{
                 "csrf_token": token,
@@ -367,27 +479,27 @@ func (uc *userController) CsrfToken(c echo.Context) error <span class="cov7" tit
 }
 
 // 新規ユーザーを登録し、自動ログインする。
-func (uc *userController) SignUp(c echo.Context) error <span class="cov9" title="14">{
+func (uc *userController) SignUp(c echo.Context) error <span class="cov8" title="16">{
 
         // リクエストBodyを格納する。
         input := model.SignupInput{}
 
         // JSONをGoの構造体に変換する。
-        if err := decode(c, &amp;input); err != nil </span><span class="cov8" title="10">{
+        if err := decode(c, &amp;input); err != nil </span><span class="cov7" title="10">{
                 return err
         }</span>
 
         // ユーザー登録とトークン発行をUsecaseに委譲する。
-        <span class="cov5" title="4">tokens, err := uc.uu.SignUp(
+        <span class="cov5" title="6">tokens, err := uc.uu.SignUp(
                 c.Request().Context(),
                 input,
         )
-        if err != nil </span><span class="cov3" title="2">{
+        if err != nil </span><span class="cov2" title="2">{
                 return err
         }</span>
 
         // RefreshTokenをHttpOnly Cookieに設定する。
-        <span class="cov3" title="2">uc.setRefreshCookie(
+        <span class="cov4" title="4">uc.setRefreshCookie(
                 c,
                 tokens.RefreshToken,
                 tokens.RefreshTokenExpiresAt,
@@ -406,27 +518,27 @@ func (uc *userController) SignUp(c echo.Context) error <span class="cov9" title=
 }
 
 // メールアドレスとパスワードを使用してログインする。
-func (uc *userController) Login(c echo.Context) error <span class="cov10" title="18">{
+func (uc *userController) Login(c echo.Context) error <span class="cov8" title="18">{
 
         // ログインに必要な入力情報を格納する。
         input := model.LoginInput{}
 
         // JSONをGoの構造体に変換する。
-        if err := decode(c, &amp;input); err != nil </span><span class="cov8" title="10">{
+        if err := decode(c, &amp;input); err != nil </span><span class="cov7" title="10">{
                 return err
         }</span>
 
         // パスワードの照合とトークン発行をUsecaseに委譲する。
-        <span class="cov7" title="8">tokens, err := uc.uu.Login(
+        <span class="cov6" title="8">tokens, err := uc.uu.Login(
                 c.Request().Context(),
                 input,
         )
-        if err != nil </span><span class="cov6" title="6">{
+        if err != nil </span><span class="cov5" title="6">{
                 return err
         }</span>
 
         // RefreshTokenをHttpOnly Cookieに設定する。
-        <span class="cov3" title="2">uc.setRefreshCookie(
+        <span class="cov2" title="2">uc.setRefreshCookie(
                 c,
                 tokens.RefreshToken,
                 tokens.RefreshTokenExpiresAt,
@@ -443,39 +555,39 @@ func (uc *userController) Login(c echo.Context) error <span class="cov10" title=
 }
 
 // RefreshTokenを使用して認証状態を更新する。
-func (uc *userController) Refresh(c echo.Context) error <span class="cov8" title="12">{
+func (uc *userController) Refresh(c echo.Context) error <span class="cov7" title="12">{
 
         // refresh_tokenという名前のCookieを取得する。
         cookies := c.Request().CookiesNamed("refresh_token")
 
         // Cookieが存在しない場合や、複数存在する場合は拒否する。
-        if len(cookies) != 1 </span><span class="cov5" title="4">{
+        if len(cookies) != 1 </span><span class="cov4" title="4">{
                 return model.ErrAuth
         }</span>
 
         // Cookieの値が空の場合は拒否する。
-        <span class="cov7" title="8">cookie := cookies[0]
-        if cookie.Value == "" </span><span class="cov3" title="2">{
+        <span class="cov6" title="8">cookie := cookies[0]
+        if cookie.Value == "" </span><span class="cov2" title="2">{
                 return model.ErrAuth
         }</span>
 
         // RefreshTokenの検証とローテーションをUsecaseに委譲する。
-        <span class="cov6" title="6">tokens, err := uc.uu.Refresh(
+        <span class="cov5" title="6">tokens, err := uc.uu.Refresh(
                 c.Request().Context(),
                 cookie.Value,
         )
-        if err != nil </span><span class="cov5" title="4">{
+        if err != nil </span><span class="cov4" title="4">{
 
                 // 認証情報が無効な場合のみCookieを削除する。
-                if errors.Is(err, model.ErrAuth) </span><span class="cov3" title="2">{
+                if errors.Is(err, model.ErrAuth) </span><span class="cov2" title="2">{
                         uc.clearRefreshCookie(c)
                 }</span>
 
-                <span class="cov5" title="4">return err</span>
+                <span class="cov4" title="4">return err</span>
         }
 
         // 新しく発行したRefreshTokenをCookieに設定する。
-        <span class="cov3" title="2">uc.setRefreshCookie(
+        <span class="cov2" title="2">uc.setRefreshCookie(
                 c,
                 tokens.RefreshToken,
                 tokens.RefreshTokenExpiresAt,
@@ -493,11 +605,11 @@ func (uc *userController) Refresh(c echo.Context) error <span class="cov8" title
 }
 
 // ログイン中のユーザー情報を取得する。
-func (uc *userController) Me(c echo.Context) error <span class="cov7" title="7">{
+func (uc *userController) Me(c echo.Context) error <span class="cov6" title="7">{
 
         // 認証Middlewareが格納したユーザー情報を取得する。
         user, ok := c.Get("profile").(model.UserResponse)
-        if !ok || user.ID == 0 </span><span class="cov5" title="4">{
+        if !ok || user.ID == 0 </span><span class="cov4" title="4">{
                 return model.ErrAuth
         }</span>
 
@@ -509,26 +621,26 @@ func (uc *userController) Me(c echo.Context) error <span class="cov7" title="7">
 }
 
 // 全端末の認証状態を無効化する。
-func (uc *userController) Logout(c echo.Context) error <span class="cov6" title="6">{
+func (uc *userController) Logout(c echo.Context) error <span class="cov6" title="7">{
 
         // 認証Middlewareが格納した認証情報を取得する。
         s := session(c)
 
         // ユーザーIDが取得できない場合は拒否する。
-        if s.UserID == 0 </span><span class="cov3" title="2">{
+        if s.UserID == 0 </span><span class="cov2" title="2">{
                 return model.ErrAuth
         }</span>
 
         // RefreshTokenの失効とTokenVersionの更新をUsecaseに委譲する。
-        <span class="cov5" title="4">if err := uc.uu.Logout(
+        <span class="cov5" title="5">if err := uc.uu.Logout(
                 c.Request().Context(),
                 s,
-        ); err != nil </span><span class="cov3" title="2">{
+        ); err != nil </span><span class="cov2" title="2">{
                 return err
         }</span>
 
         // ブラウザに保存されたRefreshTokenを削除する。
-        <span class="cov3" title="2">uc.clearRefreshCookie(c)
+        <span class="cov4" title="3">uc.clearRefreshCookie(c)
 
         return c.NoContent(http.StatusNoContent)</span>
 }
@@ -538,7 +650,7 @@ func (uc *userController) setRefreshCookie(
         c echo.Context,
         token string,
         exp time.Time,
-) <span class="cov8" title="10">{
+) <span class="cov8" title="13">{
 
         cookie := new(http.Cookie)
 
@@ -549,24 +661,24 @@ func (uc *userController) setRefreshCookie(
         cookie.HttpOnly = true
 
         // 本番環境と開発環境で設定を切り替える。
-        if uc.production </span><span class="cov6" title="5">{
+        if uc.production </span><span class="cov5" title="5">{
                 cookie.Secure = true
                 cookie.SameSite = http.SameSiteNoneMode
-        }</span> else<span class="cov6" title="5"> {
+        }</span> else<span class="cov6" title="8"> {
                 cookie.Secure = false
                 cookie.SameSite = http.SameSiteLaxMode
         }</span>
 
         // 空のTokenを設定する場合はCookieを即時無効化する。
-        <span class="cov8" title="10">if token == "" </span><span class="cov5" title="4">{
+        <span class="cov8" title="13">if token == "" </span><span class="cov5" title="5">{
                 cookie.MaxAge = -1
         }</span>
 
-        <span class="cov8" title="10">c.SetCookie(cookie)</span>
+        <span class="cov8" title="13">c.SetCookie(cookie)</span>
 }
 
 // RefreshTokenのCookieを削除する。
-func (uc *userController) clearRefreshCookie(c echo.Context) <span class="cov5" title="4">{
+func (uc *userController) clearRefreshCookie(c echo.Context) <span class="cov5" title="5">{
 
         uc.setRefreshCookie(
                 c,
@@ -576,7 +688,7 @@ func (uc *userController) clearRefreshCookie(c echo.Context) <span class="cov5" 
 }</span>
 </pre>
 		
-		<pre class="file" id="file4" style="display: none">package db
+		<pre class="file" id="file5" style="display: none">package db
 
 import (
         "net/url"
@@ -595,39 +707,39 @@ func ComposeURL() string <span class="cov4" title="3">{
         return u.String()
 }</span>
 
-func NewDB(dsn string) (*gorm.DB, error) <span class="cov9" title="12">{
-        return newDB(dsn, func(dsn string) (*gorm.DB, error) </span><span class="cov9" title="12">{
+func NewDB(dsn string) (*gorm.DB, error) <span class="cov9" title="22">{
+        return newDB(dsn, func(dsn string) (*gorm.DB, error) </span><span class="cov9" title="22">{
                 return gorm.Open(postgres.Open(dsn), &amp;gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)})
         }</span>)
 }
 
 // 接続処理を分離し、接続失敗や無効な接続プールを検証できるようにする。
-func newDB(dsn string, open func(string) (*gorm.DB, error)) (*gorm.DB, error) <span class="cov10" title="14">{
+func newDB(dsn string, open func(string) (*gorm.DB, error)) (*gorm.DB, error) <span class="cov10" title="24">{
         if dsn == "" </span><span class="cov1" title="1">{
                 dsn = ComposeURL()
         }</span>
-        <span class="cov10" title="14">conn, err := open(dsn)
-        if err != nil </span><span class="cov4" title="3">{
+        <span class="cov10" title="24">conn, err := open(dsn)
+        if err != nil </span><span class="cov5" title="5">{
                 return nil, err
         }</span>
-        <span class="cov9" title="11">sqlDB, err := conn.DB()
+        <span class="cov9" title="19">sqlDB, err := conn.DB()
         if err != nil </span><span class="cov1" title="1">{
                 return nil, err
         }</span>
-        <span class="cov8" title="10">sqlDB.SetMaxOpenConns(15)
+        <span class="cov9" title="18">sqlDB.SetMaxOpenConns(15)
         sqlDB.SetMaxIdleConns(5)
         sqlDB.SetConnMaxLifetime(30 * time.Minute)
         return conn, nil</span>
 }
 
-func CloseDB(conn *gorm.DB) <span class="cov8" title="10">{
-        if sqlDB, err := conn.DB(); err == nil </span><span class="cov8" title="10">{
+func CloseDB(conn *gorm.DB) <span class="cov9" title="18">{
+        if sqlDB, err := conn.DB(); err == nil </span><span class="cov9" title="18">{
                 _ = sqlDB.Close()
         }</span>
 }
 </pre>
 		
-		<pre class="file" id="file5" style="display: none">package db
+		<pre class="file" id="file6" style="display: none">package db
 
 import (
         "reeleditor/model"
@@ -635,17 +747,18 @@ import (
         "gorm.io/gorm"
 )
 
-func Migrate(conn *gorm.DB) error <span class="cov10" title="5">{
-        return conn.AutoMigrate(&amp;model.User{}, &amp;model.RefreshToken{}, &amp;model.RateLimit{})
+func Migrate(conn *gorm.DB) error <span class="cov10" title="8">{
+        return conn.AutoMigrate(&amp;model.User{}, &amp;model.RefreshToken{}, &amp;model.RateLimit{}, &amp;model.Project{})
 }</span>
 </pre>
 		
-		<pre class="file" id="file6" style="display: none">package main
+		<pre class="file" id="file7" style="display: none">package main
 
 import (
         "context"
         "errors"
         "log"
+        "net"
         "net/http"
         "os"
         "os/signal"
@@ -660,19 +773,65 @@ import (
         "reeleditor/validator"
         "syscall"
         "time"
+
+        "github.com/labstack/echo/v4"
+        "gorm.io/gorm"
 )
 
-func main() <span class="cov0" title="0">{
+func main() <span class="cov1" title="1">{
         // 環境変数の取得・検証
         c := config.LoadConfig()
+        ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+        defer stop()
+        if err := run(ctx, c, ":8080"); err != nil </span><span class="cov1" title="1">{
+                log.Fatal(err)
+        }</span>
+}
 
+// サーバーの実行と終了処理を分離し、プロセスを終了せず検証できるようにする。
+func run(ctx context.Context, c config.Config, addr string) error <span class="cov10" title="4">{
         // DB
         conn, err := db.NewDB(c.DatabaseURL)
-        if err != nil </span><span class="cov0" title="0">{
-                log.Fatal("DB接続に失敗しました")
+        if err != nil </span><span class="cov5" title="2">{
+                return errors.New("DB接続に失敗しました")
         }</span>
-        <span class="cov0" title="0">defer db.CloseDB(conn)
+        <span class="cov5" title="2">defer db.CloseDB(conn)
 
+        e, clean := newAPI(conn, c)
+
+        // HTTPサーバーの設定
+        e.Server.ReadHeaderTimeout = 5 * time.Second
+        e.Server.ReadTimeout = 95 * time.Second
+        e.Server.WriteTimeout = 120 * time.Second
+        e.Server.IdleTimeout = 60 * time.Second
+        e.Server.MaxHeaderBytes = 32 &lt;&lt; 10
+
+        // 起動に失敗した場合もDBを閉じる。固定ポートはmainで指定する。
+        listener, err := net.Listen("tcp", addr)
+        if err != nil </span><span class="cov1" title="1">{
+                return err
+        }</span>
+        <span class="cov1" title="1">defer listener.Close()
+        e.Server.Addr = addr
+        e.Server.Handler = e
+
+        // DBを閉じる前に定期削除の終了を待つ。
+        cleanupCtx, cancel := context.WithCancel(ctx)
+        done := make(chan struct{})
+        go func() </span><span class="cov1" title="1">{
+                defer close(done)
+                clean(cleanupCtx)
+        }</span>()
+        <span class="cov1" title="1">defer func() </span><span class="cov1" title="1">{
+                cancel()
+                &lt;-done
+        }</span>()
+
+        <span class="cov1" title="1">return serveHTTP(ctx, e.Server, listener, 15*time.Second)</span>
+}
+
+// 本番と結合テストで同じ依存関係とルートを使用する。
+func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) <span class="cov8" title="3">{
         // Transaction
         tx := repository.NewTransaction(conn)
 
@@ -699,10 +858,21 @@ func main() <span class="cov0" title="0">{
                 c.Production,
         )
 
+        // Project
+        projectValidator := validator.NewProjectValidator()
+        projectRepository := repository.NewProjectRepository(conn)
+        projectUsecase := usecase.NewProjectUsecase(
+                projectRepository,
+                projectValidator,
+                userRepository,
+                tx,
+        )
+        projectController := controller.NewProjectController(projectUsecase)
+
         // ConfigController
         configController := controller.NewConfigController(
                 model.ConfigResponse{
-                        Stage:         2,
+                        Stage:         3,
                         MinPassword:   validator.MinPassword,
                         StorageOrigin: "",
                         Saves:         false,
@@ -736,70 +906,63 @@ func main() <span class="cov0" title="0">{
                 c.JWTKey,
                 c.Origin,
                 c.Production,
+                router.ProjectRoutes(projectController),
         )
-
-        // HTTPサーバーの設定
-        e.Server.ReadHeaderTimeout = 5 * time.Second
-        e.Server.ReadTimeout = 95 * time.Second
-        e.Server.WriteTimeout = 120 * time.Second
-        e.Server.IdleTimeout = 60 * time.Second
-        e.Server.MaxHeaderBytes = 32 &lt;&lt; 10
-
-        // サーバーの終了通知を受け取る。
-        ctx, stop := signal.NotifyContext(
-                context.Background(),
-                os.Interrupt,
-                syscall.SIGTERM,
-        )
-        defer stop()
-
-        // 期限切れデータの定期削除
-        go cleanup(ctx, rateLimitRepository, refreshTokenRepository)
-
-        // サーバー起動
-        go func() </span><span class="cov0" title="0">{
-                if err := e.Start(":8080"); err != nil &amp;&amp;
-                        !errors.Is(err, http.ErrServerClosed) </span><span class="cov0" title="0">{
-                        log.Fatal(err)
-                }</span>
-        }()
-
-        // 終了通知を待つ。
-        <span class="cov0" title="0">&lt;-ctx.Done()
-
-        // 最大15秒間、処理中のリクエストの完了を待つ。
-        end, cancel := context.WithTimeout(
-                context.Background(),
-                15*time.Second,
-        )
-        defer cancel()
-
-        if err := e.Shutdown(end); err != nil </span><span class="cov0" title="0">{
-                log.Print("終了待ちがタイムアウトしました")
+        return e, func(ctx context.Context) </span><span class="cov1" title="1">{
+                cleanup(ctx, rateLimitRepository, refreshTokenRepository)
         }</span>
+}
+
+// 起動失敗を呼び出し元へ返し、終了時は処理中のリクエストを待つ。
+func serveHTTP(ctx context.Context, server *http.Server, listener net.Listener, timeout time.Duration) error <span class="cov10" title="4">{
+        defer server.Close()
+        result := make(chan error, 1)
+        go func() </span><span class="cov10" title="4">{ result &lt;- server.Serve(listener) }</span>()
+
+        <span class="cov10" title="4">select </span>{
+        case err := &lt;-result:<span class="cov1" title="1">
+                return normalizeServerError(err)</span>
+        case &lt;-ctx.Done():<span class="cov8" title="3">
+                end, cancel := context.WithTimeout(context.Background(), timeout)
+                defer cancel()
+                if err := server.Shutdown(end); err != nil </span><span class="cov1" title="1">{
+                        _ = server.Close()
+                        &lt;-result
+                        return err
+                }</span>
+                // Shutdownが成功した場合、ServeはErrServerClosedを返す。
+                <span class="cov5" title="2">return normalizeServerError(&lt;-result)</span>
+        }
+}
+
+func normalizeServerError(err error) error <span class="cov8" title="3">{
+        if errors.Is(err, http.ErrServerClosed) </span><span class="cov5" title="2">{
+                return nil
+        }</span>
+        <span class="cov1" title="1">return err</span>
 }
 
 func cleanup(
         ctx context.Context,
         rr repository.IRateLimitRepository,
         rtr repository.IRefreshTokenRepository,
-) <span class="cov10" title="2">{
+) <span class="cov8" title="3">{
         ticker := time.NewTicker(time.Minute)
         defer ticker.Stop()
 
-        for </span><span class="cov10" title="2">{
+        for </span><span class="cov8" title="3">{
                 now := time.Now().UTC()
 
-                if err := rr.DeleteExpired(ctx, now); err != nil </span><span class="cov1" title="1">{
+                if err := rr.DeleteExpired(ctx, now); err != nil </span><span class="cov5" title="2">{
                         log.Print("回数制限の期限処理に失敗")
                 }</span>
 
-                <span class="cov10" title="2">if err := rtr.DeleteExpired(ctx, now); err != nil </span><span class="cov1" title="1">{
+                <span class="cov8" title="3">if err := rtr.DeleteExpired(ctx, now); err != nil </span><span class="cov5" title="2">{
                         log.Print("認証の期限処理に失敗")
                 }</span>
 
-                <span class="cov10" title="2">select </span>{
-                case &lt;-ctx.Done():<span class="cov10" title="2">
+                <span class="cov8" title="3">select </span>{
+                case &lt;-ctx.Done():<span class="cov8" title="3">
                         return</span>
                 case &lt;-ticker.C:<span class="cov0" title="0"></span>
                 }
@@ -807,7 +970,7 @@ func cleanup(
 }
 </pre>
 		
-		<pre class="file" id="file7" style="display: none">package middleware
+		<pre class="file" id="file8" style="display: none">package middleware
 
 import (
         "crypto/rand"
@@ -823,13 +986,13 @@ import (
 const csrfCookieName = "_csrf"
 
 // 信頼済みOriginを確認し、更新のリクエストではCookieとHeaderを照合する。
-func CSRF(origin string, production bool) echo.MiddlewareFunc <span class="cov8" title="30">{
+func CSRF(origin string, production bool) echo.MiddlewareFunc <span class="cov8" title="46">{
         return csrfWithRandom(origin, production, rand.Read)
 }</span>
 
-func csrfWithRandom(origin string, production bool, read func([]byte) (int, error)) echo.MiddlewareFunc <span class="cov8" title="31">{
-        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov10" title="63">{
-                return func(c echo.Context) error </span><span class="cov9" title="62">{
+func csrfWithRandom(origin string, production bool, read func([]byte) (int, error)) echo.MiddlewareFunc <span class="cov8" title="47">{
+        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov10" title="121">{
+                return func(c echo.Context) error </span><span class="cov9" title="120">{
                         req := c.Request()
                         origins := req.Header.Values("Origin")
                         sites := req.Header.Values("Sec-Fetch-Site")
@@ -838,67 +1001,67 @@ func csrfWithRandom(origin string, production bool, read func([]byte) (int, erro
                         }</span>
 
                         // 許可していないOriginと、Originなしの別サイトからの通信を拒否する。
-                        <span class="cov9" title="60">from := req.Header.Get("Origin")
+                        <span class="cov9" title="118">from := req.Header.Get("Origin")
                         site := req.Header.Get("Sec-Fetch-Site")
                         if (from != "" &amp;&amp; from != origin) ||
                                 (from == "" &amp;&amp; (site == "cross-site" || site == "same-site")) </span><span class="cov3" title="3">{
                                 return model.ErrCSRF
                         }</span>
 
-                        <span class="cov9" title="57">token := getCSRFToken(req)
+                        <span class="cov9" title="115">token := getCSRFToken(req)
 
                         // CSRF取得APIでは、必要な場合だけ新しいTokenを生成する。
-                        if req.Method == http.MethodGet &amp;&amp; req.URL.Path == "/api/csrf" </span><span class="cov4" title="6">{
-                                if token == "" </span><span class="cov4" title="4">{
+                        if req.Method == http.MethodGet &amp;&amp; req.URL.Path == "/api/csrf" </span><span class="cov6" title="20">{
+                                if token == "" </span><span class="cov6" title="18">{
                                         data := make([]byte, 32)
                                         if _, err := read(data); err != nil </span><span class="cov1" title="1">{
                                                 return model.ErrUnavailable
                                         }</span>
-                                        <span class="cov3" title="3">token = base64.RawURLEncoding.EncodeToString(data)</span>
+                                        <span class="cov6" title="17">token = base64.RawURLEncoding.EncodeToString(data)</span>
                                 }
-                                <span class="cov4" title="5">setCSRFCookie(c, token, production)
+                                <span class="cov6" title="19">setCSRFCookie(c, token, production)
                                 c.Set("csrf", token)
                                 return next(c)</span>
                         }
 
                         // 読み取り専用のHTTPメソッドはToken照合を省略。
-                        <span class="cov9" title="51">switch req.Method </span>{
-                        case http.MethodGet, http.MethodHead, http.MethodOptions:<span class="cov7" title="17">
+                        <span class="cov9" title="95">switch req.Method </span>{
+                        case http.MethodGet, http.MethodHead, http.MethodOptions:<span class="cov7" title="34">
                                 return next(c)</span>
                         }
 
                         // Sec-Fetch-Siteがなくても、更新系ではToken照合を必須とする。
-                        <span class="cov8" title="34">headers := req.Header.Values("X-CSRF-Token")
+                        <span class="cov8" title="61">headers := req.Header.Values("X-CSRF-Token")
                         if token == "" || len(headers) != 1 || len(headers[0]) != 43 ||
-                                subtle.ConstantTimeCompare([]byte(token), []byte(headers[0])) != 1 </span><span class="cov5" title="9">{
+                                subtle.ConstantTimeCompare([]byte(token), []byte(headers[0])) != 1 </span><span class="cov5" title="13">{
                                 return model.ErrCSRF
                         }</span>
 
-                        <span class="cov7" title="25">return next(c)</span>
+                        <span class="cov8" title="48">return next(c)</span>
                 }
         }
 }
 
 // 同名Cookieの重複や不正な形式のTokenを受け入れない。
-func getCSRFToken(req *http.Request) string <span class="cov9" title="57">{
+func getCSRFToken(req *http.Request) string <span class="cov9" title="115">{
         cookies := req.CookiesNamed(csrfCookieName)
-        if len(cookies) != 1 </span><span class="cov7" title="18">{
+        if len(cookies) != 1 </span><span class="cov8" title="53">{
                 return ""
         }</span>
 
-        <span class="cov8" title="39">token := cookies[0].Value
+        <span class="cov8" title="62">token := cookies[0].Value
         if len(token) != 43 </span><span class="cov1" title="1">{
                 return ""
         }</span>
-        <span class="cov8" title="38">data, err := base64.RawURLEncoding.Strict().DecodeString(token)
+        <span class="cov8" title="61">data, err := base64.RawURLEncoding.Strict().DecodeString(token)
         if err != nil || len(data) != 32 </span><span class="cov1" title="1">{
                 return ""
         }</span>
-        <span class="cov8" title="37">return token</span>
+        <span class="cov8" title="60">return token</span>
 }
 
 // CSRF Cookieの設定を開発環境・本番環境で切り替え。
-func setCSRFCookie(c echo.Context, token string, production bool) <span class="cov4" title="5">{
+func setCSRFCookie(c echo.Context, token string, production bool) <span class="cov6" title="19">{
         cookie := new(http.Cookie)
         cookie.Name = csrfCookieName
         cookie.Value = token
@@ -908,15 +1071,15 @@ func setCSRFCookie(c echo.Context, token string, production bool) <span class="c
         if production </span><span class="cov2" title="2">{
                 cookie.Secure = true
                 cookie.SameSite = http.SameSiteNoneMode
-        }</span> else<span class="cov3" title="3"> {
+        }</span> else<span class="cov6" title="17"> {
                 cookie.Secure = false
                 cookie.SameSite = http.SameSiteLaxMode
         }</span>
-        <span class="cov4" title="5">c.SetCookie(cookie)</span>
+        <span class="cov6" title="19">c.SetCookie(cookie)</span>
 }
 </pre>
 		
-		<pre class="file" id="file8" style="display: none">package middleware
+		<pre class="file" id="file9" style="display: none">package middleware
 
 import (
         "bytes"
@@ -941,79 +1104,79 @@ type RateLimitMiddleware struct {
         ru usecase.IRateLimitUsecase
 }
 
-func NewRateLimitMiddleware(ru usecase.IRateLimitUsecase) *RateLimitMiddleware <span class="cov6" title="13">{
+func NewRateLimitMiddleware(ru usecase.IRateLimitUsecase) *RateLimitMiddleware <span class="cov7" title="29">{
         return &amp;RateLimitMiddleware{ru: ru}
 }</span>
 
 // 会員登録のアクセス回数を制限する。
-func (m *RateLimitMiddleware) SignupLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov5" title="8">{
+func (m *RateLimitMiddleware) SignupLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov6" title="24">{
         return m.authLimiter("signup", limit, period)
 }</span>
 
 // ログインのアクセス回数を制限する。
-func (m *RateLimitMiddleware) LoginLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov6" title="13">{
+func (m *RateLimitMiddleware) LoginLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov7" title="29">{
         return m.authLimiter("login", limit, period)
 }</span>
 
 // Refreshなど、IP単位のアクセス回数を制限する。
-func (m *RateLimitMiddleware) IPLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov7" title="16">{
-        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov9" title="40">{
-                return func(c echo.Context) error </span><span class="cov9" title="40">{
+func (m *RateLimitMiddleware) IPLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov8" title="64">{
+        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov9" title="111">{
+                return func(c echo.Context) error </span><span class="cov9" title="107">{
                         ip := usecase.RateLimitIPKey(c.RealIP())
-                        if err := m.check(c, action, ip, limit, period); err != nil </span><span class="cov1" title="1">{
+                        if err := m.check(c, action, ip, limit, period); err != nil </span><span class="cov2" title="2">{
                                 return err
                         }</span>
-                        <span class="cov9" title="39">return next(c)</span>
+                        <span class="cov9" title="105">return next(c)</span>
                 }
         }
 }
 
 // 会員登録とログインはIP・メールアドレスの両方で制限。
-func (m *RateLimitMiddleware) authLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov7" title="21">{
-        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov6" title="14">{
-                return func(c echo.Context) error </span><span class="cov6" title="10">{
+func (m *RateLimitMiddleware) authLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov8" title="53">{
+        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov6" title="16">{
+                return func(c echo.Context) error </span><span class="cov5" title="12">{
                         // 不正なBodyを送るリクエストもIP単位の集計対象。
                         ip := usecase.RateLimitIPKey(c.RealIP())
                         if err := m.check(c, action, ip, limit, period); err != nil </span><span class="cov2" title="2">{
                                 return err
                         }</span>
 
-                        <span class="cov5" title="8">email, err := extractEmailFromJSONBody(c)
+                        <span class="cov5" title="10">email, err := extractEmailFromJSONBody(c)
                         if err != nil </span><span class="cov2" title="2">{
                                 return err
                         }</span>
 
                         // 既存のメール単位の制限を維持する。
-                        <span class="cov5" title="6">if err := m.check(c, action+"-email", email, 8, 15*time.Minute); err != nil </span><span class="cov1" title="1">{
+                        <span class="cov4" title="8">if err := m.check(c, action+"-email", email, 8, 15*time.Minute); err != nil </span><span class="cov1" title="1">{
                                 return err
                         }</span>
 
-                        <span class="cov4" title="5">return next(c)</span>
+                        <span class="cov4" title="7">return next(c)</span>
                 }
         }
 }
 
 // アクセスの許可判定はUsecase、エラーのJSON化は共通ErrorHandlerに委譲する。
-func (m *RateLimitMiddleware) check(c echo.Context, action, key string, limit int, period time.Duration) error <span class="cov10" title="56">{
+func (m *RateLimitMiddleware) check(c echo.Context, action, key string, limit int, period time.Duration) error <span class="cov10" title="127">{
         retry, err := m.ru.Allow(c.Request().Context(), action, key, limit, period)
         writeRateLimitHeaders(c, retry)
         return err
 }</span>
 
-func writeRateLimitHeaders(c echo.Context, retry int) <span class="cov10" title="56">{
-        if retry &gt; 0 </span><span class="cov4" title="4">{
+func writeRateLimitHeaders(c echo.Context, retry int) <span class="cov10" title="127">{
+        if retry &gt; 0 </span><span class="cov3" title="5">{
                 c.Response().Header().Set("Retry-After", strconv.Itoa(retry))
         }</span>
 }
 
 // JSONのBodyからメールを取得し、Controllerが再読込できるようBodyを復元する。
-func extractEmailFromJSONBody(c echo.Context) (string, error) <span class="cov6" title="14">{
+func extractEmailFromJSONBody(c echo.Context) (string, error) <span class="cov6" title="16">{
         req := c.Request()
         if req == nil || req.Body == nil </span><span class="cov1" title="1">{
                 return "", model.ErrInvalid
         }</span>
 
-        <span class="cov6" title="13">body := req.Body
+        <span class="cov6" title="15">body := req.Body
         defer body.Close()
 
         // 最大容量+1バイトまで読み、容量超過を検出。
@@ -1026,11 +1189,11 @@ func extractEmailFromJSONBody(c echo.Context) (string, error) <span class="cov6"
                 }</span>
                 <span class="cov1" title="1">return "", model.ErrInvalid</span>
         }
-        <span class="cov6" title="10">if len(data) &gt; maxAuthBodySize </span><span class="cov1" title="1">{
+        <span class="cov5" title="12">if len(data) &gt; maxAuthBodySize </span><span class="cov1" title="1">{
                 return "", echo.NewHTTPError(http.StatusRequestEntityTooLarge)
         }</span>
 
-        <span class="cov5" title="9">req.Body = io.NopCloser(bytes.NewReader(data))
+        <span class="cov5" title="11">req.Body = io.NopCloser(bytes.NewReader(data))
 
         var payload struct {
                 Email string `json:"email"`
@@ -1039,16 +1202,16 @@ func extractEmailFromJSONBody(c echo.Context) (string, error) <span class="cov6"
                 return "", model.ErrInvalid
         }</span>
 
-        <span class="cov5" title="8">email := strings.ToLower(strings.TrimSpace(payload.Email))
+        <span class="cov5" title="10">email := strings.ToLower(strings.TrimSpace(payload.Email))
         if email == "" || len(email) &gt; 254 </span><span class="cov2" title="2">{
                 return "", model.ErrInvalid
         }</span>
 
-        <span class="cov5" title="6">return email, nil</span>
+        <span class="cov4" title="8">return email, nil</span>
 }
 </pre>
 		
-		<pre class="file" id="file9" style="display: none">package middleware
+		<pre class="file" id="file10" style="display: none">package middleware
 
 import (
         "strconv"
@@ -1064,14 +1227,14 @@ type TokenVersionMiddleware struct {
         uu usecase.IUserUsecase
 }
 
-func NewTokenVersionMiddleware(uu usecase.IUserUsecase) *TokenVersionMiddleware <span class="cov8" title="21">{
+func NewTokenVersionMiddleware(uu usecase.IUserUsecase) *TokenVersionMiddleware <span class="cov8" title="37">{
         return &amp;TokenVersionMiddleware{uu: uu}
 }</span>
 
 // 署名検証済みJWTとDBの認証状態を照合する。
 // Routerでは必ずJWTの署名検証Middlewareの後に接続。
-func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="42">{
-        return func(c echo.Context) error </span><span class="cov9" title="29">{
+func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="83">{
+        return func(c echo.Context) error </span><span class="cov9" title="63">{
                 // JWT MiddlewareがContextに格納したTokenを取得。
                 user := c.Get("user")
                 token, ok := user.(*jwt.Token)
@@ -1080,17 +1243,17 @@ func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <
                 }</span>
 
                 // AccessToken専用のClaimsに型アサーションする。
-                <span class="cov8" title="26">claims, ok := token.Claims.(*usecase.AccessClaims)
+                <span class="cov9" title="60">claims, ok := token.Claims.(*usecase.AccessClaims)
                 if !ok || claims == nil </span><span class="cov2" title="2">{
                         return model.ErrAuth
                 }</span>
 
                 // 発行元と必須の時刻情報を確認。
-                <span class="cov8" title="24">if claims.Issuer != "reeleditor" || claims.ExpiresAt == nil || claims.IssuedAt == nil </span><span class="cov4" title="5">{
+                <span class="cov9" title="58">if claims.Issuer != "reeleditor" || claims.ExpiresAt == nil || claims.IssuedAt == nil </span><span class="cov4" title="5">{
                         return model.ErrAuth
                 }</span>
                 // v5ではClaims.Valid()ではなくValidatorで時刻情報を検証する。
-                <span class="cov8" title="19">validator := jwt.NewValidator(
+                <span class="cov9" title="53">validator := jwt.NewValidator(
                         jwt.WithIssuer("reeleditor"),
                         jwt.WithExpirationRequired(),
                         jwt.WithIssuedAt(),
@@ -1100,24 +1263,24 @@ func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <
                 }</span>
 
                 // SubjectからユーザーIDを取得する。PostgreSQL bigintの範囲に制限する。
-                <span class="cov7" title="17">userID, err := strconv.ParseUint(claims.Subject, 10, 63)
+                <span class="cov9" title="51">userID, err := strconv.ParseUint(claims.Subject, 10, 63)
                 if err != nil || userID == 0 </span><span class="cov2" title="2">{
                         return model.ErrAuth
                 }</span>
 
-                <span class="cov7" title="15">session := model.Session{
+                <span class="cov8" title="49">session := model.Session{
                         UserID:  userID,
                         Version: claims.Version,
                 }
 
                 // DBのTokenVersionとユーザーの状態をUsecaseで確認。
                 profile, err := m.uu.ValidateTokenVersion(c.Request().Context(), session)
-                if err != nil </span><span class="cov2" title="2">{
+                if err != nil </span><span class="cov3" title="4">{
                         return err
                 }</span>
 
                 // 検証済みの認証情報をControllerへ渡す。
-                <span class="cov7" title="13">c.Set("session", session)
+                <span class="cov8" title="45">c.Set("session", session)
                 c.Set("profile", profile)
 
                 return next(c)</span>
@@ -1125,7 +1288,7 @@ func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <
 }
 </pre>
 		
-		<pre class="file" id="file10" style="display: none">package main
+		<pre class="file" id="file11" style="display: none">package main
 
 import (
         "errors"
@@ -1160,7 +1323,7 @@ func run(dsn string) error <span class="cov10" title="4">{
 }
 </pre>
 		
-		<pre class="file" id="file11" style="display: none">package model
+		<pre class="file" id="file12" style="display: none">package model
 
 // APIに返していいエラーだけを定義。SQLの詳細は含めない。
 type AppError struct {
@@ -1182,7 +1345,7 @@ var (
 )
 </pre>
 		
-		<pre class="file" id="file12" style="display: none">package model
+		<pre class="file" id="file13" style="display: none">package model
 
 import "time"
 
@@ -1221,10 +1384,78 @@ type Session struct {
         Version uint64
 }
 
-func (u User) Response() UserResponse <span class="cov10" title="8">{ return UserResponse{u.ID, u.Name, u.Email} }</span>
+func (u User) Response() UserResponse <span class="cov10" title="35">{ return UserResponse{u.ID, u.Name, u.Email} }</span>
 </pre>
 		
-		<pre class="file" id="file13" style="display: none">package repository
+		<pre class="file" id="file14" style="display: none">package repository
+
+import (
+        "context"
+        "time"
+
+        "reeleditor/model"
+
+        "gorm.io/gorm"
+)
+
+type IProjectRepository interface {
+        GetAllProjects(context.Context, uint64) ([]model.Project, error)
+        GetProjectByID(context.Context, uint64, uint64) (model.Project, error)
+        GetByKey(context.Context, uint64, string) (model.Project, error)
+        CreateProject(context.Context, *model.Project) error
+        UpdateProject(context.Context, *model.Project) error
+        DeleteProject(context.Context, model.Project) error
+}
+
+type projectRepository struct{ db *gorm.DB }
+
+func NewProjectRepository(db *gorm.DB) IProjectRepository <span class="cov5" title="5">{ return &amp;projectRepository{db} }</span>
+
+func (pr *projectRepository) GetAllProjects(ctx context.Context, userID uint64) ([]model.Project, error) <span class="cov10" title="20">{
+        list := make([]model.Project, 0)
+        err := conn(ctx, pr.db).Where("user_id = ? AND removed_at IS NULL", userID).Order("id").Find(&amp;list).Error
+        return list, err
+}</span>
+
+func (pr *projectRepository) GetProjectByID(ctx context.Context, userID, id uint64) (model.Project, error) <span class="cov9" title="19">{
+        var p model.Project
+        err := conn(ctx, pr.db).Where("user_id = ? AND id = ? AND removed_at IS NULL", userID, id).First(&amp;p).Error
+        return p, findError(err)
+}</span>
+
+func (pr *projectRepository) GetByKey(ctx context.Context, userID uint64, key string) (model.Project, error) <span class="cov9" title="16">{
+        var p model.Project
+        err := conn(ctx, pr.db).Where("user_id = ? AND create_key = ?", userID, key).First(&amp;p).Error
+        return p, findError(err)
+}</span>
+
+func (pr *projectRepository) CreateProject(ctx context.Context, p *model.Project) error <span class="cov7" title="9">{
+        return conn(ctx, pr.db).Create(p).Error
+}</span>
+
+func (pr *projectRepository) UpdateProject(ctx context.Context, p *model.Project) error <span class="cov6" title="7">{
+        // Selectで0件への更新も保存する。
+        result := conn(ctx, pr.db).Model(&amp;model.Project{}).
+                Where("id = ? AND user_id = ? AND removed_at IS NULL", p.ID, p.UserID).
+                Select("Name", "Version", "SourceCount", "ClipCount", "UpdatedAt").Updates(p)
+        if result.Error != nil </span><span class="cov1" title="1">{
+                return result.Error
+        }</span>
+        <span class="cov6" title="6">if result.RowsAffected != 1 </span><span class="cov3" title="2">{
+                return model.ErrNotFound
+        }</span>
+        <span class="cov5" title="4">return nil</span>
+}
+
+func (pr *projectRepository) DeleteProject(ctx context.Context, p model.Project) error <span class="cov4" title="3">{
+        // 削除後も同じキーの再送で復活させない。表示名は消去する。
+        now := time.Now().UTC()
+        return conn(ctx, pr.db).Model(&amp;model.Project{}).Where("id = ? AND user_id = ?", p.ID, p.UserID).
+                Select("RemovedAt", "Name", "InitialName").Updates(model.Project{RemovedAt: &amp;now, Name: "-", InitialName: "-"}).Error
+}</span>
+</pre>
+		
+		<pre class="file" id="file15" style="display: none">package repository
 
 import (
         "context"
@@ -1242,9 +1473,9 @@ type IRateLimitRepository interface {
 
 type rateLimitRepository struct{ db *gorm.DB }
 
-func NewRateLimitRepository(db *gorm.DB) IRateLimitRepository <span class="cov1" title="1">{ return &amp;rateLimitRepository{db} }</span>
+func NewRateLimitRepository(db *gorm.DB) IRateLimitRepository <span class="cov4" title="4">{ return &amp;rateLimitRepository{db} }</span>
 
-func (rr *rateLimitRepository) Hit(ctx context.Context, key string, until time.Time) (int, error) <span class="cov10" title="5">{
+func (rr *rateLimitRepository) Hit(ctx context.Context, key string, until time.Time) (int, error) <span class="cov10" title="48">{
         var hits int
         err := conn(ctx, rr.db).Raw(`INSERT INTO rate_limits (key, hits, expires_at)
  VALUES (?, 1, ?) ON CONFLICT (key) DO UPDATE
@@ -1252,12 +1483,12 @@ func (rr *rateLimitRepository) Hit(ctx context.Context, key string, until time.T
         return hits, err
 }</span>
 
-func (rr *rateLimitRepository) DeleteExpired(ctx context.Context, now time.Time) error <span class="cov1" title="1">{
+func (rr *rateLimitRepository) DeleteExpired(ctx context.Context, now time.Time) error <span class="cov2" title="2">{
         return conn(ctx, rr.db).Where("expires_at &lt;= ?", now).Delete(&amp;model.RateLimit{}).Error
 }</span>
 </pre>
 		
-		<pre class="file" id="file14" style="display: none">package repository
+		<pre class="file" id="file16" style="display: none">package repository
 
 import (
         "context"
@@ -1278,11 +1509,11 @@ type IRefreshTokenRepository interface {
 
 type refreshTokenRepository struct{ db *gorm.DB }
 
-func NewRefreshTokenRepository(db *gorm.DB) IRefreshTokenRepository <span class="cov3" title="2">{
+func NewRefreshTokenRepository(db *gorm.DB) IRefreshTokenRepository <span class="cov6" title="5">{
         return &amp;refreshTokenRepository{db}
 }</span>
 
-func (r *refreshTokenRepository) Create(ctx context.Context, t *model.RefreshToken) error <span class="cov7" title="6">{
+func (r *refreshTokenRepository) Create(ctx context.Context, t *model.RefreshToken) error <span class="cov8" title="8">{
         return conn(ctx, r.db).Create(t).Error
 }</span>
 
@@ -1303,16 +1534,16 @@ func (r *refreshTokenRepository) MarkUsed(ctx context.Context, id uint64, now ti
         <span class="cov3" title="2">return nil</span>
 }
 
-func (r *refreshTokenRepository) RevokeAll(ctx context.Context, id uint64, now time.Time) error <span class="cov4" title="3">{
+func (r *refreshTokenRepository) RevokeAll(ctx context.Context, id uint64, now time.Time) error <span class="cov5" title="4">{
         return conn(ctx, r.db).Model(&amp;model.RefreshToken{}).Where("user_id = ? AND revoked_at IS NULL", id).Update("revoked_at", now).Error
 }</span>
 
-func (r *refreshTokenRepository) DeleteExpired(ctx context.Context, now time.Time) error <span class="cov1" title="1">{
+func (r *refreshTokenRepository) DeleteExpired(ctx context.Context, now time.Time) error <span class="cov3" title="2">{
         return conn(ctx, r.db).Where("expires_at &lt;= ?", now).Delete(&amp;model.RefreshToken{}).Error
 }</span>
 </pre>
 		
-		<pre class="file" id="file15" style="display: none">package repository
+		<pre class="file" id="file17" style="display: none">package repository
 
 import (
         "context"
@@ -1331,31 +1562,31 @@ type transaction struct{ db *gorm.DB }
 
 type txKey struct{}
 
-func NewTransaction(db *gorm.DB) ITransaction <span class="cov2" title="2">{ return &amp;transaction{db} }</span>
+func NewTransaction(db *gorm.DB) ITransaction <span class="cov4" title="7">{ return &amp;transaction{db} }</span>
 
 // 複数のrepositoryで同じトランザクションを使う。u
-func (t *transaction) Within(ctx context.Context, fn func(context.Context) error) error <span class="cov6" title="10">{
-        return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error </span><span class="cov6" title="10">{
+func (t *transaction) Within(ctx context.Context, fn func(context.Context) error) error <span class="cov6" title="37">{
+        return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error </span><span class="cov6" title="37">{
                 return fn(context.WithValue(ctx, txKey{}, tx))
         }</span>)
 }
 
-func conn(ctx context.Context, db *gorm.DB) *gorm.DB <span class="cov10" title="56">{
-        if tx, ok := ctx.Value(txKey{}).(*gorm.DB); ok </span><span class="cov8" title="24">{
+func conn(ctx context.Context, db *gorm.DB) *gorm.DB <span class="cov10" title="234">{
+        if tx, ok := ctx.Value(txKey{}).(*gorm.DB); ok </span><span class="cov8" title="95">{
                 return tx.WithContext(ctx)
         }</span>
-        <span class="cov8" title="32">return db.WithContext(ctx)</span>
+        <span class="cov9" title="139">return db.WithContext(ctx)</span>
 }
 
-func findError(err error) error <span class="cov8" title="28">{
-        if errors.Is(err, gorm.ErrRecordNotFound) </span><span class="cov4" title="5">{
+func findError(err error) error <span class="cov8" title="113">{
+        if errors.Is(err, gorm.ErrRecordNotFound) </span><span class="cov5" title="20">{
                 return model.ErrNotFound
         }</span>
-        <span class="cov8" title="23">return err</span>
+        <span class="cov8" title="93">return err</span>
 }
 </pre>
 		
-		<pre class="file" id="file16" style="display: none">package repository
+		<pre class="file" id="file18" style="display: none">package repository
 
 import (
         "context"
@@ -1376,42 +1607,42 @@ type IUserRepository interface {
 
 type userRepository struct{ db *gorm.DB }
 
-func NewUserRepository(db *gorm.DB) IUserRepository <span class="cov4" title="2">{ return &amp;userRepository{db} }</span>
+func NewUserRepository(db *gorm.DB) IUserRepository <span class="cov6" title="7">{ return &amp;userRepository{db} }</span>
 
-func (ur *userRepository) CreateUser(ctx context.Context, u *model.User) error <span class="cov7" title="4">{
+func (ur *userRepository) CreateUser(ctx context.Context, u *model.User) error <span class="cov6" title="9">{
         err := conn(ctx, ur.db).Create(u).Error
         if errors.Is(err, gorm.ErrDuplicatedKey) </span><span class="cov1" title="1">{
                 return model.ErrEmailUsed
         }</span>
-        <span class="cov6" title="3">return err</span>
+        <span class="cov6" title="8">return err</span>
 }
 
-func (ur *userRepository) GetUserByEmail(ctx context.Context, email string) (model.User, error) <span class="cov7" title="4">{
+func (ur *userRepository) GetUserByEmail(ctx context.Context, email string) (model.User, error) <span class="cov4" title="4">{
         var u model.User
         err := conn(ctx, ur.db).Where("email = ?", email).First(&amp;u).Error
         return u, findError(err)
 }</span>
 
-func (ur *userRepository) GetByID(ctx context.Context, id uint64) (model.User, error) <span class="cov7" title="4">{
+func (ur *userRepository) GetByID(ctx context.Context, id uint64) (model.User, error) <span class="cov9" title="30">{
         var u model.User
         err := conn(ctx, ur.db).First(&amp;u, id).Error
         return u, findError(err)
 }</span>
 
 // 更新処理では利用者の行を先にロックし、同じ人の操作を順番に処理する。
-func (ur *userRepository) LockUser(ctx context.Context, id uint64) (model.User, error) <span class="cov10" title="7">{
+func (ur *userRepository) LockUser(ctx context.Context, id uint64) (model.User, error) <span class="cov10" title="31">{
         var u model.User
         err := conn(ctx, ur.db).Clauses(clause.Locking{Strength: "UPDATE"}).First(&amp;u, id).Error
         return u, findError(err)
 }</span>
 
-func (ur *userRepository) IncrementTokenVersion(ctx context.Context, id uint64) error <span class="cov7" title="4">{
+func (ur *userRepository) IncrementTokenVersion(ctx context.Context, id uint64) error <span class="cov5" title="5">{
         return conn(ctx, ur.db).Model(&amp;model.User{}).Where("id = ?", id).
                 UpdateColumn("token_version", gorm.Expr("token_version + 1")).Error
 }</span>
 </pre>
 		
-		<pre class="file" id="file17" style="display: none">package router
+		<pre class="file" id="file19" style="display: none">package router
 
 import (
         "crypto/rand"
@@ -1429,6 +1660,9 @@ import (
         echomw "github.com/labstack/echo/v4/middleware"
 )
 
+// 公開する機能だけを登録する。authはJWTとTokenVersionの検証を通る。
+type Register func(e *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware)
+
 func NewRouter(
         uc controller.IUserController,
         cc controller.IConfigController,
@@ -1437,7 +1671,8 @@ func NewRouter(
         key []byte,
         origin string,
         production bool,
-) *echo.Echo <span class="cov6" title="8">{
+        register ...Register,
+) *echo.Echo <span class="cov7" title="24">{
         e := echo.New()
         e.HideBanner = true
 
@@ -1493,25 +1728,28 @@ func NewRouter(
                 SigningKey:    key,
                 SigningMethod: "HS256",
                 TokenLookup:   "header:Authorization:Bearer ",
-                NewClaimsFunc: func(c echo.Context) jwt.Claims </span><span class="cov7" title="17">{
+                NewClaimsFunc: func(c echo.Context) jwt.Claims </span><span class="cov8" title="51">{
                         return &amp;usecase.AccessClaims{}
                 }</span>,
-                ErrorHandler: func(c echo.Context, err error) error <span class="cov7" title="13">{
+                ErrorHandler: func(c echo.Context, err error) error <span class="cov6" title="16">{
                         return model.ErrAuth
                 }</span>,
         }))
 
         // 署名検証済みJWTのTokenVersionとDBの状態を照合する。
-        <span class="cov6" title="8">auth.Use(tvmw.Check)
+        <span class="cov7" title="24">auth.Use(tvmw.Check)
         auth.GET("/me", uc.Me)
         auth.POST("/logout", uc.Logout, echomw.BodyLimit("16KiB"))
 
-        return e</span>
+        for _, add := range register </span><span class="cov6" title="16">{
+                add(e, auth, rlmw)
+        }</span>
+        <span class="cov7" title="24">return e</span>
 }
 
 // APIレスポンスのキャッシュや不要なコンテンツ解釈を抑止する。
-func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="40">{
-        return func(c echo.Context) error </span><span class="cov10" title="40">{
+func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="98">{
+        return func(c echo.Context) error </span><span class="cov10" title="98">{
                 h := c.Response().Header()
                 h.Set("X-Request-ID", rand.Text())
                 h.Set("Cache-Control", "no-store")
@@ -1521,9 +1759,170 @@ func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10"
                 return next(c)
         }</span>
 }
+
+func ProjectRoutes(pc controller.IProjectController) Register <span class="cov6" title="16">{
+        return func(_ *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware) </span><span class="cov6" title="16">{
+                projects := auth.Group("/projects", echomw.BodyLimit("16KiB"))
+                projects.GET("", pc.GetAllProjects)
+                projects.POST("", pc.CreateProject, rl.IPLimiter("project-create", 30, time.Minute))
+                projects.GET("/:projectId", pc.GetProjectByID)
+                projects.PATCH("/:projectId", pc.UpdateProject)
+                projects.DELETE("/:projectId", pc.DeleteProject)
+        }</span>
+}
 </pre>
 		
-		<pre class="file" id="file18" style="display: none">package usecase
+		<pre class="file" id="file20" style="display: none">package usecase
+
+import (
+        "context"
+        "errors"
+        "strings"
+
+        "reeleditor/model"
+        "reeleditor/repository"
+        "reeleditor/validator"
+)
+
+type IProjectUsecase interface {
+        GetAllProjects(context.Context, model.Session) (model.ProjectList, error)
+        GetProjectByID(context.Context, model.Session, uint64) (model.ProjectDetail, error)
+        CreateProject(context.Context, model.Session, model.CreateProjectInput) (model.Project, bool, error)
+        UpdateProject(context.Context, model.Session, uint64, model.RenameProjectInput) (model.Project, error)
+        DeleteProject(context.Context, model.Session, uint64, model.VersionInput) error
+}
+
+type projectUsecase struct {
+        pr repository.IProjectRepository
+        pv validator.IProjectValidator
+        ur repository.IUserRepository
+        tx repository.ITransaction
+}
+
+func NewProjectUsecase(
+        pr repository.IProjectRepository,
+        pv validator.IProjectValidator,
+        ur repository.IUserRepository,
+        tx repository.ITransaction,
+) IProjectUsecase <span class="cov8" title="27">{
+        return &amp;projectUsecase{pr, pv, ur, tx}
+}</span>
+
+// 同じ利用者の同時操作。ロック後に認証の有効性を再確認する。
+func withUser(ctx context.Context, s model.Session, tx repository.ITransaction, ur repository.IUserRepository, fn func(context.Context) error) error <span class="cov10" title="49">{
+        return tx.Within(ctx, func(ctx context.Context) error </span><span class="cov9" title="48">{
+                u, err := ur.LockUser(ctx, s.UserID)
+                if err = checkSession(u, s, err); err != nil </span><span class="cov4" title="4">{
+                        return err
+                }</span>
+                <span class="cov9" title="44">return fn(ctx)</span>
+        })
+}
+
+func (pu *projectUsecase) GetAllProjects(ctx context.Context, s model.Session) (model.ProjectList, error) <span class="cov6" title="10">{
+        list, err := pu.pr.GetAllProjects(ctx, s.UserID)
+        return model.ProjectList{Projects: list, UsedSlots: len(list), Limit: model.MaxProjects}, err
+}</span>
+
+func (pu *projectUsecase) GetProjectByID(
+        ctx context.Context,
+        s model.Session,
+        id uint64,
+) (model.ProjectDetail, error) <span class="cov5" title="6">{
+        p, err := pu.pr.GetProjectByID(ctx, s.UserID, id)
+        return model.ProjectDetail{Project: p}, err
+}</span>
+
+func (pu *projectUsecase) CreateProject(
+        ctx context.Context,
+        s model.Session,
+        in model.CreateProjectInput,
+) (model.Project, bool, error) <span class="cov8" title="26">{
+        name := strings.TrimSpace(in.Name)
+        if !pu.pv.Name(name) || !pu.pv.Key(in.CreateKey) </span><span class="cov2" title="2">{
+                return model.Project{}, false, model.ErrInvalid
+        }</span>
+        <span class="cov8" title="24">var p model.Project
+        var created bool
+        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov8" title="21">{
+                old, err := pu.pr.GetByKey(ctx, s.UserID, in.CreateKey)
+                if err == nil </span><span class="cov5" title="8">{
+                        if old.RemovedAt != nil || old.InitialName != name </span><span class="cov4" title="5">{
+                                return model.ErrKey
+                        }</span>
+                        <span class="cov3" title="3">p = old
+                        return nil</span>
+                }
+                <span class="cov6" title="13">if !errors.Is(err, model.ErrNotFound) </span><span class="cov1" title="1">{
+                        return err
+                }</span>
+                <span class="cov6" title="12">list, err := pu.pr.GetAllProjects(ctx, s.UserID)
+                if err != nil </span><span class="cov1" title="1">{
+                        return err
+                }</span>
+                <span class="cov6" title="11">if len(list) &gt;= model.MaxProjects </span><span class="cov4" title="4">{
+                        return model.ErrLimit
+                }</span>
+                <span class="cov5" title="7">p = model.Project{UserID: s.UserID, Name: name, InitialName: name, Version: 1, CreateKey: in.CreateKey}
+                created = true
+                return pu.pr.CreateProject(ctx, &amp;p)</span>
+        })
+        <span class="cov8" title="24">return p, created, err</span>
+}
+
+func (pu *projectUsecase) UpdateProject(
+        ctx context.Context,
+        s model.Session,
+        id uint64,
+        in model.RenameProjectInput,
+) (model.Project, error) <span class="cov7" title="14">{
+        name := strings.TrimSpace(in.Name)
+        if !pu.pv.Name(name) || in.Version == 0 </span><span class="cov2" title="2">{
+                return model.Project{}, model.ErrInvalid
+        }</span>
+        <span class="cov6" title="12">var p model.Project
+        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov6" title="11">{
+                current, err := pu.pr.GetProjectByID(ctx, s.UserID, id)
+                if err != nil </span><span class="cov2" title="2">{
+                        return err
+                }</span>
+                <span class="cov6" title="9">if current.Version != in.Version </span><span class="cov3" title="3">{
+                        return model.ErrConflict
+                }</span>
+                <span class="cov5" title="6">p = current
+                p.Name = name
+                p.Version++
+                return pu.pr.UpdateProject(ctx, &amp;p)</span>
+        })
+        <span class="cov6" title="12">return p, err</span>
+}
+
+func (pu *projectUsecase) DeleteProject(
+        ctx context.Context,
+        s model.Session,
+        id uint64,
+        in model.VersionInput,
+) error <span class="cov7" title="14">{
+        if in.Version == 0 </span><span class="cov1" title="1">{
+                return model.ErrInvalid
+        }</span>
+        <span class="cov6" title="13">return withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov6" title="12">{
+                p, err := pu.pr.GetProjectByID(ctx, s.UserID, id)
+                if err != nil </span><span class="cov2" title="2">{
+                        return err
+                }</span>
+                <span class="cov6" title="10">if p.Version != in.Version </span><span class="cov2" title="2">{
+                        return model.ErrConflict
+                }</span>
+                <span class="cov5" title="8">if p.SourceCount != 0 || p.ClipCount != 0 </span><span class="cov3" title="3">{
+                        return model.ErrNotEmpty
+                }</span>
+                <span class="cov4" title="5">return pu.pr.DeleteProject(ctx, p)</span>
+        })
+}
+</pre>
+		
+		<pre class="file" id="file21" style="display: none">package usecase
 
 import (
         "context"
@@ -1558,7 +1957,7 @@ type rateLimitUsecase struct {
 func NewRateLimitUsecase(
         rr repository.IRateLimitRepository,
         key []byte,
-) IRateLimitUsecase <span class="cov5" title="8">{
+) IRateLimitUsecase <span class="cov5" title="11">{
         return &amp;rateLimitUsecase{
                 rr:  rr,
                 key: key,
@@ -1574,7 +1973,7 @@ func (ru *rateLimitUsecase) Allow(
         subject string,
         limit int,
         period time.Duration,
-) (int, error) <span class="cov5" title="8">{
+) (int, error) <span class="cov8" title="51">{
 
         // 不正な制限設定で処理を続行しない。
         // 時間枠のキーは秒単位で生成するため、整数秒の期間を使用する。
@@ -1587,7 +1986,7 @@ func (ru *rateLimitUsecase) Allow(
         }</span>
 
         // 現在時刻をUTCで取得する。
-        <span class="cov3" title="3">now := time.Now().UTC()
+        <span class="cov8" title="46">now := time.Now().UTC()
 
         // 現在の時間枠の終了時刻を取得する。
         end := now.Truncate(period).Add(period)
@@ -1611,7 +2010,7 @@ func (ru *rateLimitUsecase) Allow(
         }</span>
 
         // 許可回数を超えている場合はアクセスを拒否する。
-        <span class="cov2" title="2">if hits &gt; limit </span><span class="cov1" title="1">{
+        <span class="cov8" title="45">if hits &gt; limit </span><span class="cov1" title="1">{
 
                 // 次の時間枠までの待機時間を計算する。
                 remaining := end.Sub(now)
@@ -1628,11 +2027,11 @@ func (ru *rateLimitUsecase) Allow(
         }
 
         // 制限回数以内の場合はアクセスを許可する。
-        <span class="cov1" title="1">return 0, nil</span>
+        <span class="cov8" title="44">return 0, nil</span>
 }
 
 // IPアドレスを正規化し、表記の違いによる制限回避を防ぐ。
-func RateLimitIPKey(raw string) string <span class="cov10" title="55">{
+func RateLimitIPKey(raw string) string <span class="cov10" title="124">{
         s := strings.TrimSpace(raw)
 
         // IPアドレスとして有効か確認する。
@@ -1642,11 +2041,11 @@ func RateLimitIPKey(raw string) string <span class="cov10" title="55">{
         }</span>
 
         // IPv4 mapped IPv6を通常のIPv4に変換する。
-        <span class="cov9" title="53">return addr.Unmap().String()</span>
+        <span class="cov9" title="122">return addr.Unmap().String()</span>
 }
 </pre>
 		
-		<pre class="file" id="file19" style="display: none">package usecase
+		<pre class="file" id="file22" style="display: none">package usecase
 
 import (
         "context"
@@ -1710,7 +2109,7 @@ func NewUserUsecase(
         uv validator.IUserValidator,
         signingKey,
         hashKey []byte,
-) IUserUsecase <span class="cov9" title="40">{
+) IUserUsecase <span class="cov8" title="43">{
         return newUserUsecase(ur, rtr, tx, uv, signingKey, hashKey, bcrypt.GenerateFromPassword)
 }</span>
 
@@ -1721,7 +2120,7 @@ func newUserUsecase(
         uv validator.IUserValidator,
         signingKey, hashKey []byte,
         generate func([]byte, int) ([]byte, error),
-) IUserUsecase <span class="cov10" title="41">{
+) IUserUsecase <span class="cov8" title="44">{
 
         // 未登録アドレスでも同じコストで照合。登録済みかどうかを処理時間から推測されにくくする
         dummy, err := generate(
@@ -1735,7 +2134,7 @@ func newUserUsecase(
         }
 
         // DI
-        <span class="cov9" title="40">return &amp;userUsecase{
+        <span class="cov8" title="43">return &amp;userUsecase{
                 ur:         ur,
                 rtr:        rtr,
                 tx:         tx,
@@ -1750,7 +2149,7 @@ func newUserUsecase(
 func (uu *userUsecase) SignUp(
         ctx context.Context,
         in model.SignupInput,
-) (AuthTokens, error) <span class="cov6" title="9">{
+) (AuthTokens, error) <span class="cov5" title="11">{
 
         // 名前の前後にある空白を取り除く。
         in.Name = strings.TrimSpace(in.Name)
@@ -1764,7 +2163,7 @@ func (uu *userUsecase) SignUp(
         }</span>
         // パスワードをbcryptでハッシュ化
         // 平文のパスワードをDBに保存しない。
-        <span class="cov6" title="8">hash, err := bcrypt.GenerateFromPassword(
+        <span class="cov5" title="10">hash, err := bcrypt.GenerateFromPassword(
                 []byte(in.Password),
                 bcrypt.DefaultCost,
         )
@@ -1773,7 +2172,7 @@ func (uu *userUsecase) SignUp(
         }</span>
 
         // 時刻をUTCに統一
-        <span class="cov5" title="7">now := time.Now().UTC()
+        <span class="cov5" title="9">now := time.Now().UTC()
 
         // DBに登録するユーザー情報を生成
         u := model.User{
@@ -1788,34 +2187,34 @@ func (uu *userUsecase) SignUp(
         var tokens AuthTokens
 
         // 登録と自動ログインを両方成功させる。途中で失敗した場合は登録処理も取り消す。
-        err = uu.tx.Within(ctx, func(ctx context.Context) error </span><span class="cov5" title="6">{
+        err = uu.tx.Within(ctx, func(ctx context.Context) error </span><span class="cov5" title="8">{
 
                 // ユーザー情報をDBに登録
                 if err := uu.ur.CreateUser(ctx, &amp;u); err != nil </span><span class="cov2" title="2">{
                         return err
                 }</span>
 
-                // AccessTokenとRefreshTokenを発行し、RefreshTokenの有効期限は30日間と新規認証のためFamilyIDには空文字を渡す。
-                <span class="cov4" title="4">var issueErr error
+                // 新規認証では有効期限を30日後にする。DBへの保存前にPostgreSQLのマイクロ秒精度にそろえる。
+                <span class="cov4" title="6">var issueErr error
                 tokens, issueErr = uu.issue(
                         ctx,
                         u,
                         "",
-                        now.Add(30*24*time.Hour),
+                        now.Add(30*24*time.Hour).Truncate(time.Microsecond),
                 )
 
                 // エラーが返ればTransactionをRollback
                 return issueErr</span>
         })
 
-        <span class="cov5" title="7">return tokens, err</span>
+        <span class="cov5" title="9">return tokens, err</span>
 }
 
 // Loginはメールアドレスとパスワードを照合し、認証に成功したユーザーにトークンを発行
 func (uu *userUsecase) Login(
         ctx context.Context,
         in model.LoginInput,
-) (AuthTokens, error) <span class="cov6" title="10">{
+) (AuthTokens, error) <span class="cov5" title="10">{
 
         // メールアドレスを登録時と同じ形式に統一
         in.Email = strings.ToLower(strings.TrimSpace(in.Email))
@@ -1826,7 +2225,7 @@ func (uu *userUsecase) Login(
         }</span>
 
         // メールアドレスを使用してユーザー情報を取得
-        <span class="cov6" title="9">u, err := uu.ur.GetUserByEmail(ctx, in.Email)
+        <span class="cov5" title="9">u, err := uu.ur.GetUserByEmail(ctx, in.Email)
 
         // 未登録の場合もbcryptを実行。登録済みユーザーとの処理時間の差を小さく
         if errors.Is(err, model.ErrNotFound) </span><span class="cov1" title="1">{
@@ -1840,12 +2239,12 @@ func (uu *userUsecase) Login(
         }</span>
 
         // DB接続エラーなど、未登録以外のエラーを返す。
-        <span class="cov6" title="8">if err != nil </span><span class="cov1" title="1">{
+        <span class="cov5" title="8">if err != nil </span><span class="cov1" title="1">{
                 return AuthTokens{}, err
         }</span>
 
         // 入力されたパスワードとDBのハッシュ値を照合。パスワードが間違っている場合や、アカウントが有効でない場合はログインを拒否
-        <span class="cov5" title="7">if bcrypt.CompareHashAndPassword(
+        <span class="cov4" title="7">if bcrypt.CompareHashAndPassword(
                 []byte(u.PasswordHash),
                 []byte(in.Password),
         ) != nil || u.Status != "active" </span><span class="cov2" title="2">{
@@ -1876,7 +2275,7 @@ func (uu *userUsecase) Login(
                         ctx,
                         current,
                         "",
-                        time.Now().UTC().Add(30*24*time.Hour),
+                        time.Now().UTC().Add(30*24*time.Hour).Truncate(time.Microsecond),
                 )
 
                 return err</span>
@@ -1886,7 +2285,7 @@ func (uu *userUsecase) Login(
 }
 
 // hashTokenはRefreshTokenをHMAC-SHA256でハッシュ化。RefreshTokenの生の値をDBに保存しないために使用
-func hashToken(key []byte, s string) string <span class="cov9" title="35">{
+func hashToken(key []byte, s string) string <span class="cov9" title="80">{
 
         // 秘密鍵を使用するHMAC-SHA256の処理を生成
         h := hmac.New(sha256.New, key)
@@ -1904,8 +2303,8 @@ func (uu *userUsecase) issue(
         u model.User,
         family string,
         until time.Time,
-) (AuthTokens, error) <span class="cov6" title="10">{
-        return uu.issueWithSigner(ctx, u, family, until, func(claims AccessClaims, key []byte) (string, error) </span><span class="cov6" title="10">{
+) (AuthTokens, error) <span class="cov5" title="12">{
+        return uu.issueWithSigner(ctx, u, family, until, func(claims AccessClaims, key []byte) (string, error) </span><span class="cov5" title="12">{
                 return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
         }</span>)
 }
@@ -1916,7 +2315,7 @@ func (uu *userUsecase) issueWithSigner(
         family string,
         until time.Time,
         sign func(AccessClaims, []byte) (string, error),
-) (AuthTokens, error) <span class="cov6" title="11">{
+) (AuthTokens, error) <span class="cov6" title="13">{
 
         // トークンの発行時刻を取得
         now := time.Now().UTC()
@@ -1943,7 +2342,7 @@ func (uu *userUsecase) issueWithSigner(
         }</span>
 
         // RefreshTokenに使用する32バイトの領域を確保
-        <span class="cov6" title="10">data := make([]byte, 32)
+        <span class="cov5" title="12">data := make([]byte, 32)
 
         // 乱数で領域を埋める。
         rand.Read(data)
@@ -1954,13 +2353,13 @@ func (uu *userUsecase) issueWithSigner(
 
         // 新規登録やログインの場合は新しいFamilyIDを生成
         // Refreshの場合は以前のFamilyIDを引き継ぐ。
-        if family == "" </span><span class="cov5" title="7">{
+        if family == "" </span><span class="cov5" title="9">{
                 family = rand.Text()
         }</span>
 
         // DBに保存するRefreshToken情報を生成
         // 生のRefreshTokenではなく、ハッシュ値を保存
-        <span class="cov6" title="10">token := model.RefreshToken{
+        <span class="cov5" title="12">token := model.RefreshToken{
                 UserID:    u.ID,
                 TokenHash: hashToken(uu.hashKey, raw),
                 FamilyID:  family,
@@ -1968,13 +2367,13 @@ func (uu *userUsecase) issueWithSigner(
         }
 
         // RefreshToken情報をDBに登録
-        if err := uu.rtr.Create(ctx, &amp;token); err != nil </span><span class="cov4" title="4">{
+        if err := uu.rtr.Create(ctx, &amp;token); err != nil </span><span class="cov3" title="4">{
                 return AuthTokens{}, err
         }</span>
 
         // 発行したトークンと有効期限、公開用ユーザー情報を返す。
         // RefreshTokenのCookie設定はController側で行う。
-        <span class="cov5" title="6">return AuthTokens{
+        <span class="cov5" title="8">return AuthTokens{
                 AccessToken:           access,
                 RefreshToken:          raw,
                 AccessTokenExpiresAt:  claims.ExpiresAt.Time,
@@ -1987,7 +2386,7 @@ func (uu *userUsecase) issueWithSigner(
 func (uu *userUsecase) Refresh(
         ctx context.Context,
         raw string,
-) (AuthTokens, error) <span class="cov8" title="20">{
+) (AuthTokens, error) <span class="cov6" title="20">{
 
         // RefreshTokenの文字数が想定した形式と一致するか確認し、43文字であることだけで正規のトークンとは判断しない。
         if len(raw) != 43 </span><span class="cov1" title="1">{
@@ -1995,7 +2394,7 @@ func (uu *userUsecase) Refresh(
         }</span>
 
         // クライアントから受け取ったRefreshTokenをハッシュ化
-        <span class="cov8" title="19">hash := hashToken(uu.hashKey, raw)
+        <span class="cov6" title="19">hash := hashToken(uu.hashKey, raw)
 
         // ハッシュ値を使用してDBからRefreshToken情報を取得。この時点では所有者のIDを取得することが主な目的である。
         old, err := uu.rtr.FindByHash(ctx, hash)
@@ -2006,16 +2405,16 @@ func (uu *userUsecase) Refresh(
         }</span>
 
         // DB接続エラーなどを返す。
-        <span class="cov8" title="18">if err != nil </span><span class="cov1" title="1">{
+        <span class="cov6" title="18">if err != nil </span><span class="cov1" title="1">{
                 return AuthTokens{}, err
         }</span>
 
-        <span class="cov7" title="17">var tokens AuthTokens
+        <span class="cov6" title="17">var tokens AuthTokens
 
         // 使用済みRefreshTokenの再利用を検知したか保持
         var reused bool
 
-        err = uu.tx.Within(ctx, func(ctx context.Context) error </span><span class="cov7" title="17">{
+        err = uu.tx.Within(ctx, func(ctx context.Context) error </span><span class="cov6" title="17">{
 
                 // RefreshTokenの所有者の行をロック。同じ利用者のRefreshやLogoutを順番に実行
                 u, err := uu.ur.LockUser(ctx, old.UserID)
@@ -2023,21 +2422,21 @@ func (uu *userUsecase) Refresh(
                 if errors.Is(err, model.ErrNotFound) </span><span class="cov1" title="1">{
                         return model.ErrAuth
                 }</span>
-                <span class="cov7" title="16">if err != nil </span><span class="cov1" title="1">{
+                <span class="cov6" title="16">if err != nil </span><span class="cov1" title="1">{
                         return err
                 }</span>
 
                 // 別端末の更新・ログアウトが終わった後の値を読み直す。ロック取得前の古い情報で認証を判断しない。
-                <span class="cov7" title="15">t, err := uu.rtr.FindByHash(ctx, hash)
+                <span class="cov6" title="15">t, err := uu.rtr.FindByHash(ctx, hash)
 
                 if errors.Is(err, model.ErrNotFound) </span><span class="cov1" title="1">{
                         return model.ErrAuth
                 }</span>
-                <span class="cov7" title="14">if err != nil </span><span class="cov1" title="1">{
+                <span class="cov6" title="14">if err != nil </span><span class="cov1" title="1">{
                         return err
                 }</span>
 
-                <span class="cov7" title="13">now := time.Now().UTC()
+                <span class="cov6" title="13">now := time.Now().UTC()
 
                 // アカウントが有効でない・トークンが失効済み・トークンの有効期限が切れている場合は拒否
                 if u.Status != "active" ||
@@ -2047,7 +2446,7 @@ func (uu *userUsecase) Refresh(
                 }</span>
 
                 // 使用済みのRefreshTokenが再度送信された場合、トークンが盗まれている可能性があると判断
-                <span class="cov6" title="8">if t.UsedAt != nil </span><span class="cov4" title="4">{
+                <span class="cov5" title="8">if t.UsedAt != nil </span><span class="cov3" title="4">{
 
                         reused = true
 
@@ -2056,7 +2455,7 @@ func (uu *userUsecase) Refresh(
                 }</span>
 
                 // 現在のRefreshTokenを使用済みに。同じRefreshTokenを再利用できないようにする
-                <span class="cov4" title="4">if err := uu.rtr.MarkUsed(
+                <span class="cov3" title="4">if err := uu.rtr.MarkUsed(
                         ctx,
                         t.ID,
                         now,
@@ -2077,11 +2476,11 @@ func (uu *userUsecase) Refresh(
         })
 
         // 失効処理を確定してから401を返す。内側でエラーを返すと失効が取り消される。
-        <span class="cov7" title="17">if err == nil &amp;&amp; reused </span><span class="cov2" title="2">{
+        <span class="cov6" title="17">if err == nil &amp;&amp; reused </span><span class="cov2" title="2">{
                 err = model.ErrAuth
         }</span>
 
-        <span class="cov7" title="17">return tokens, err</span>
+        <span class="cov6" title="17">return tokens, err</span>
 }
 
 // 対象ユーザーのすべてのRefreshTokenを失効させ、TokenVersionを加算して既存のAccessTokenも無効化
@@ -2089,7 +2488,7 @@ func (uu *userUsecase) Refresh(
 func (uu *userUsecase) revokeAll(
         ctx context.Context,
         id uint64,
-) error <span class="cov5" title="6">{
+) error <span class="cov4" title="7">{
 
         // 対象ユーザーのRefreshTokenをすべて失効させる。
         if err := uu.rtr.RevokeAll(
@@ -2101,7 +2500,7 @@ func (uu *userUsecase) revokeAll(
         }</span>
 
         // DBのTokenVersionを1加算。以前に発行したAccessTokenのVersionと一致しなくなる。
-        <span class="cov4" title="5">return uu.ur.IncrementTokenVersion(ctx, id)</span>
+        <span class="cov4" title="6">return uu.ur.IncrementTokenVersion(ctx, id)</span>
 }
 
 // 対象ユーザーの全端末の認証状態を失効させる。
@@ -2109,9 +2508,9 @@ func (uu *userUsecase) revokeAll(
 func (uu *userUsecase) Logout(
         ctx context.Context,
         s model.Session,
-) error <span class="cov5" title="7">{
+) error <span class="cov5" title="8">{
 
-        return uu.tx.Within(ctx, func(ctx context.Context) error </span><span class="cov5" title="7">{
+        return uu.tx.Within(ctx, func(ctx context.Context) error </span><span class="cov5" title="8">{
 
                 // 対象ユーザーの行をロック
                 u, err := uu.ur.LockUser(ctx, s.UserID)
@@ -2122,7 +2521,7 @@ func (uu *userUsecase) Logout(
                 }</span>
 
                 // 全端末のRefreshTokenとAccessTokenを無効化
-                <span class="cov2" title="2">return uu.revokeAll(ctx, s.UserID)</span>
+                <span class="cov3" title="3">return uu.revokeAll(ctx, s.UserID)</span>
         })
 }
 
@@ -2131,7 +2530,7 @@ func checkSession(
         u model.User,
         s model.Session,
         err error,
-) error <span class="cov8" title="20">{
+) error <span class="cov10" title="95">{
 
         // ユーザーが存在しない場合は認証を拒否
         if errors.Is(err, model.ErrNotFound) </span><span class="cov3" title="3">{
@@ -2139,19 +2538,19 @@ func checkSession(
         }</span>
 
         // DB接続エラーなどをそのまま返す。
-        <span class="cov7" title="17">if err != nil </span><span class="cov3" title="3">{
+        <span class="cov9" title="92">if err != nil </span><span class="cov3" title="4">{
                 return err
         }</span>
 
         // ユーザーIDが一致しない・アカウントが有効でない・TokenVersionが一致しない場合は認証を拒否
-        <span class="cov7" title="14">if u.ID != s.UserID ||
+        <span class="cov9" title="88">if u.ID != s.UserID ||
                 u.Status != "active" ||
-                u.TokenVersion != s.Version </span><span class="cov6" title="8">{
+                u.TokenVersion != s.Version </span><span class="cov5" title="12">{
                 return model.ErrAuth
         }</span>
 
         // すべての条件を満たした場合は認証を許可
-        <span class="cov5" title="6">return nil</span>
+        <span class="cov9" title="76">return nil</span>
 }
 
 // AccessTokenのTokenVersionとDBのTokenVersionを比較し、認証状態が有効か確認
@@ -2159,22 +2558,42 @@ func checkSession(
 func (uu *userUsecase) ValidateTokenVersion(
         ctx context.Context,
         s model.Session,
-) (model.UserResponse, error) <span class="cov6" title="8">{
+) (model.UserResponse, error) <span class="cov7" title="34">{
 
         // AccessTokenから取得したユーザーIDでDBを検索
         u, err := uu.ur.GetByID(ctx, s.UserID)
 
         // ユーザーID・アカウント状態・TokenVersionを検証
-        if err = checkSession(u, s, err); err != nil </span><span class="cov5" title="7">{
+        if err = checkSession(u, s, err); err != nil </span><span class="cov5" title="8">{
                 return model.UserResponse{}, err
         }</span>
 
         // パスワードハッシュなどを含まない公開用情報を返す。
-        <span class="cov1" title="1">return u.Response(), nil</span>
+        <span class="cov7" title="26">return u.Response(), nil</span>
 }
 </pre>
 		
-		<pre class="file" id="file20" style="display: none">package validator
+		<pre class="file" id="file23" style="display: none">package validator
+
+import "regexp"
+
+type IProjectValidator interface {
+        Name(string) bool
+        Key(string) bool
+}
+
+type projectValidator struct{}
+
+func NewProjectValidator() IProjectValidator <span class="cov8" title="28">{ return &amp;projectValidator{} }</span>
+
+var requestKey = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
+
+func (pv *projectValidator) Name(s string) bool <span class="cov10" title="46">{ return validName(s, 50) }</span>
+
+func (pv *projectValidator) Key(s string) bool <span class="cov9" title="34">{ return requestKey.MatchString(s) }</span>
+</pre>
+		
+		<pre class="file" id="file24" style="display: none">package validator
 
 import (
         "net/mail"
@@ -2195,39 +2614,39 @@ type IUserValidator interface {
 
 type userValidator struct{}
 
-func NewUserValidator() IUserValidator <span class="cov10" title="44">{ return &amp;userValidator{} }</span>
+func NewUserValidator() IUserValidator <span class="cov9" title="47">{ return &amp;userValidator{} }</span>
 
-func validName(s string, max int) bool <span class="cov7" title="16">{
+func validName(s string, max int) bool <span class="cov10" title="64">{
         return s != "" &amp;&amp; utf8.RuneCountInString(s) &lt;= max &amp;&amp; strings.IndexFunc(s, unicode.IsControl) &lt; 0
 }</span>
 
-func (uv *userValidator) UserValidate(in model.SignupInput) error <span class="cov7" title="16">{
+func (uv *userValidator) UserValidate(in model.SignupInput) error <span class="cov7" title="18">{
 
         if !validName(in.Name, 50) ||
                 utf8.RuneCountInString(in.Password) &lt; MinPassword ||
-                len(in.Password) &gt; 72 </span><span class="cov5" title="6">{
+                len(in.Password) &gt; 72 </span><span class="cov4" title="6">{
 
                 return model.ErrInvalid
         }</span>
 
-        <span class="cov6" title="10">if err := uv.LoginValidate(model.LoginInput{
+        <span class="cov6" title="12">if err := uv.LoginValidate(model.LoginInput{
                 Email:    in.Email,
                 Password: in.Password,
         }); err != nil </span><span class="cov1" title="1">{
                 return model.ErrInvalid
         }</span>
 
-        <span class="cov6" title="9">return nil</span>
+        <span class="cov6" title="11">return nil</span>
 }
 
-func (uv *userValidator) LoginValidate(in model.LoginInput) error <span class="cov8" title="27">{
+func (uv *userValidator) LoginValidate(in model.LoginInput) error <span class="cov8" title="29">{
         address, err := mail.ParseAddress(in.Email)
         _, domain, ok := strings.Cut(in.Email, "@")
         if err != nil || address.Address != in.Email || len(in.Email) &gt; 254 || !ok || !strings.Contains(domain, ".") ||
                 in.Password == "" || len(in.Password) &gt; 72 </span><span class="cov5" title="8">{
                 return model.ErrLogin
         }</span>
-        <span class="cov8" title="19">return nil</span>
+        <span class="cov7" title="21">return nil</span>
 }
 </pre>
 		

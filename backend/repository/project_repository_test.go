@@ -1,0 +1,199 @@
+package repository_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"reeleditor/model"
+	"reeleditor/repository"
+	"reeleditor/usecase"
+	"reeleditor/validator"
+)
+
+func TestProjectRepository(t *testing.T) {
+	conn := testDB(t)
+	ctx := context.Background()
+	ur := repository.NewUserRepository(conn)
+	pr := repository.NewProjectRepository(conn)
+	tx := repository.NewTransaction(conn)
+	u := model.User{Name: "Owner", Email: "owner@example.test", PasswordHash: "test-only", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	other := u
+	other.Email = "other@example.test"
+	must(t, ur.CreateUser(ctx, &u))
+	must(t, ur.CreateUser(ctx, &other))
+	list, err := pr.GetAllProjects(ctx, u.ID)
+	must(t, err)
+	if list == nil || len(list) != 0 {
+		t.Fatal("expected non-nil empty list")
+	}
+	a := model.Project{UserID: u.ID, Name: "first", InitialName: "first", Version: 1, CreateKey: "same-key", SourceCount: 1, ClipCount: 1}
+	b := model.Project{UserID: u.ID, Name: "second", InitialName: "second", Version: 1, CreateKey: "second-key"}
+	c := a
+	c.UserID = other.ID
+	must(t, pr.CreateProject(ctx, &a))
+	must(t, pr.CreateProject(ctx, &b))
+	must(t, pr.CreateProject(ctx, &c))
+	list, err = pr.GetAllProjects(ctx, u.ID)
+	must(t, err)
+	if len(list) != 2 || list[0].ID != a.ID || list[1].ID != b.ID {
+		t.Fatalf("wrong owner/order: %+v", list)
+	}
+	_, err = pr.GetProjectByID(ctx, other.ID, a.ID)
+	wantErr(t, err, model.ErrNotFound)
+	got, err := pr.GetByKey(ctx, other.ID, a.CreateKey)
+	must(t, err)
+	if got.ID != c.ID {
+		t.Fatal("key is not owner scoped")
+	}
+	_, err = pr.GetByKey(ctx, u.ID, "missing-key")
+	wantErr(t, err, model.ErrNotFound)
+	a.Name = "renamed"
+	a.Version = 2
+	a.SourceCount = 0
+	a.ClipCount = 0
+	must(t, pr.UpdateProject(ctx, &a))
+	got, err = pr.GetProjectByID(ctx, u.ID, a.ID)
+	must(t, err)
+	if got.Name != a.Name || got.Version != 2 || got.SourceCount != 0 || got.ClipCount != 0 || got.InitialName != "first" {
+		t.Fatalf("bad update %+v", got)
+	}
+	wrong := a
+	wrong.UserID = other.ID
+	wrong.Name = "not mine"
+	wantErr(t, pr.UpdateProject(ctx, &wrong), model.ErrNotFound)
+	rollback := errors.New("rollback project update")
+	wantErr(t, tx.Within(ctx, func(c context.Context) error {
+		p := a
+		p.Name = "rollback"
+		if err := pr.UpdateProject(c, &p); err != nil {
+			return err
+		}
+		return rollback
+	}), rollback)
+	got, err = pr.GetProjectByID(ctx, u.ID, a.ID)
+	must(t, err)
+	if got.Name != "renamed" {
+		t.Fatal("update escaped transaction")
+	}
+	must(t, pr.DeleteProject(ctx, a))
+	_, err = pr.GetProjectByID(ctx, u.ID, a.ID)
+	wantErr(t, err, model.ErrNotFound)
+	got, err = pr.GetByKey(ctx, u.ID, a.CreateKey)
+	must(t, err)
+	if got.RemovedAt == nil || got.Name != "-" || got.InitialName != "-" {
+		t.Fatalf("missing tombstone: %+v", got)
+	}
+	wantErr(t, pr.UpdateProject(ctx, &a), model.ErrNotFound)
+	list, err = pr.GetAllProjects(ctx, u.ID)
+	must(t, err)
+	if len(list) != 1 || list[0].ID != b.ID {
+		t.Fatal("removed project still listed")
+	}
+	duplicate := a
+	duplicate.ID = 0
+	duplicate.RemovedAt = nil
+	if err := pr.CreateProject(ctx, &duplicate); err == nil {
+		t.Fatal("deleted create key reused")
+	}
+	// DB障害（存在しないテーブル）をNotFoundとして扱わない。
+	must(t, conn.Exec("DROP TABLE projects").Error)
+	_, err = pr.GetAllProjects(ctx, u.ID)
+	if err == nil {
+		t.Fatal("list failure lost")
+	}
+	_, err = pr.GetProjectByID(ctx, u.ID, a.ID)
+	if err == nil || errors.Is(err, model.ErrNotFound) {
+		t.Fatal("database failure lost")
+	}
+	if err = pr.UpdateProject(ctx, &a); err == nil || errors.Is(err, model.ErrNotFound) {
+		t.Fatal("update failure lost")
+	}
+}
+
+func TestProjectConcurrentCreateAndRename(t *testing.T) {
+	conn := testDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ur := repository.NewUserRepository(conn)
+	u := model.User{Name: "Owner", Email: "owner@example.test", PasswordHash: "test-only", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	must(t, ur.CreateUser(ctx, &u))
+	pu := usecase.NewProjectUsecase(repository.NewProjectRepository(conn), validator.NewProjectValidator(), ur, repository.NewTransaction(conn))
+	s := model.Session{UserID: u.ID, Version: u.TokenVersion}
+	type result struct {
+		p       model.Project
+		created bool
+		err     error
+	}
+	results := make(chan result, 4)
+	start := make(chan struct{})
+	for i := 0; i < 4; i++ {
+		go func(i int) {
+			<-start
+			p, created, err := pu.CreateProject(ctx, s, model.CreateProjectInput{Name: "project", CreateKey: fmt.Sprintf("request-%d", i)})
+			results <- result{p, created, err}
+		}(i)
+	}
+	close(start)
+	successes, limited := 0, 0
+	var first model.Project
+	for i := 0; i < 4; i++ {
+		r := <-results
+		if r.err == nil && r.created {
+			successes++
+			first = r.p
+		} else if errors.Is(r.err, model.ErrLimit) {
+			limited++
+		} else {
+			t.Fatalf("unexpected create result %+v", r)
+		}
+	}
+	if successes != 2 || limited != 2 {
+		t.Fatalf("created=%d limited=%d", successes, limited)
+	}
+	list, err := pu.GetAllProjects(ctx, s)
+	must(t, err)
+	if list.UsedSlots != 2 {
+		t.Fatal("concurrent limit exceeded")
+	}
+	// 同じキーは上限到達後も同一IDに解決される。
+	p, created, err := pu.CreateProject(ctx, s, model.CreateProjectInput{Name: first.InitialName, CreateKey: first.CreateKey})
+	must(t, err)
+	if created || p.ID != first.ID {
+		t.Fatal("replay inserted new row")
+	}
+	updates := make(chan error, 2)
+	gate := make(chan struct{})
+	for _, name := range []string{"rename A", "rename B"} {
+		go func(name string) {
+			<-gate
+			_, err := pu.UpdateProject(ctx, s, first.ID, model.RenameProjectInput{Name: name, Version: 1})
+			updates <- err
+		}(name)
+	}
+	close(gate)
+	ok, conflict := 0, 0
+	for i := 0; i < 2; i++ {
+		err := <-updates
+		if err == nil {
+			ok++
+		} else if errors.Is(err, model.ErrConflict) {
+			conflict++
+		} else {
+			t.Fatal(err)
+		}
+	}
+	if ok != 1 || conflict != 1 {
+		t.Fatal("stale update was not rejected")
+	}
+	detail, err := pu.GetProjectByID(ctx, s, first.ID)
+	must(t, err)
+	if detail.Project.Version != 2 {
+		t.Fatal("wrong final version")
+	}
+	must(t, pu.DeleteProject(ctx, s, first.ID, model.VersionInput{Version: 2}))
+	_, _, err = pu.CreateProject(ctx, s, model.CreateProjectInput{Name: first.InitialName, CreateKey: first.CreateKey})
+	wantErr(t, err, model.ErrKey)
+}
