@@ -25,7 +25,7 @@ vi.mock("../src/editor/Editor", () => ({ Editor: ({ actions, feedback, blocked, 
   <section aria-label="編集連携"><p>{isSaved ? "保存済み" : "未保存"}</p><button disabled={blocked}>編集操作</button>{actions}{feedback}</section>
 ) }));
 vi.mock("../src/components/ProjectMenu", () => ({ default: ({ active, blocked, onOpen }: ComponentProps<typeof ProjectMenu>) => (
-  <button disabled={blocked} onClick={() => { onOpen("9"); }}>{active?.name ?? "プロジェクトを開く"}</button>
+  <button disabled={blocked} onClick={() => { onOpen?.("9"); }}>{active?.name ?? "プロジェクトを開く"}</button>
 ) }));
 vi.mock("../src/components/Save", () => ({ default: ({ blocked, save }: ComponentProps<typeof Save>) => <button disabled={blocked || save.busy}>保存連携</button> }));
 vi.mock("../src/components/Export", () => ({ default: ({ disabled }: ComponentProps<typeof Export>) => <button disabled={disabled}>書き出し連携</button> }));
@@ -135,4 +135,19 @@ it("退会画面を開いた利用者と現在の利用者が異なる場合は�
   setup(); fireEvent.click(screen.getByRole("button", { name: "退会" }));
   act(() => useStore.getState().setUser({ ...user, id: "2" }));
   expect(screen.queryByRole("region", { name: "退会連携" })).toBeNull(); expect(screen.getByRole("region", { name: "編集連携" })).toBeTruthy();
+});
+
+// 管理メニューと編集復元の公開条件は独立している。
+it.each([
+  { stage: 3, reads: false, storage_origin: "" },
+  { stage: 3, reads: true, storage_origin: config.storage_origin },
+  { stage: 4, reads: false, storage_origin: config.storage_origin },
+  { stage: 4, reads: true, storage_origin: "" },
+])("再編集未公開時は管理メニューから復元を開始しない: %#", (flags) => {
+  auth({ config: { ...config, ...flags } });
+  const confirm = vi.spyOn(window, "confirm");
+  setup();
+  fireEvent.click(screen.getByRole("button", { name: "プロジェクトを開く" }));
+  expect(open).not.toHaveBeenCalled();
+  expect(confirm).not.toHaveBeenCalled();
 });

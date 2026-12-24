@@ -16,6 +16,9 @@ import (
 	echomw "github.com/labstack/echo/v4/middleware"
 )
 
+// 公開する機能だけを登録する。authはJWTとTokenVersionの検証を通る。
+type Register func(e *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware)
+
 func NewRouter(
 	uc controller.IUserController,
 	cc controller.IConfigController,
@@ -24,6 +27,7 @@ func NewRouter(
 	key []byte,
 	origin string,
 	production bool,
+	register ...Register,
 ) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
@@ -93,6 +97,9 @@ func NewRouter(
 	auth.GET("/me", uc.Me)
 	auth.POST("/logout", uc.Logout, echomw.BodyLimit("16KiB"))
 
+	for _, add := range register {
+		add(e, auth, rlmw)
+	}
 	return e
 }
 
@@ -106,5 +113,16 @@ func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc {
 		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		h.Set("Referrer-Policy", "no-referrer")
 		return next(c)
+	}
+}
+
+func ProjectRoutes(pc controller.IProjectController) Register {
+	return func(_ *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware) {
+		projects := auth.Group("/projects", echomw.BodyLimit("16KiB"))
+		projects.GET("", pc.GetAllProjects)
+		projects.POST("", pc.CreateProject, rl.IPLimiter("project-create", 30, time.Minute))
+		projects.GET("/:projectId", pc.GetProjectByID)
+		projects.PATCH("/:projectId", pc.UpdateProject)
+		projects.DELETE("/:projectId", pc.DeleteProject)
 	}
 }

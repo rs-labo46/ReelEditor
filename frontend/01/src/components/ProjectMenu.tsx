@@ -5,7 +5,7 @@ import WorkspaceDialog from "./WorkspaceDialog";
 type Props = {
   active: { id: string; name: string } | null;
   blocked: boolean;
-  onOpen: (id: string) => boolean;
+  onOpen?: (id: string) => boolean;
 };
 
 //編集メニューに現在のプロジェクトを表示し、管理画面は必要時だけ開く。
@@ -30,9 +30,13 @@ export default function ProjectMenu({ active, blocked, onOpen }: Props) {
       <WorkspaceDialog dialog={dialog} title="プロジェクト管理">
         <Projects
           activeId={active?.id ?? null}
-          onOpen={(id) => {
-            if (onOpen(id)) dialog.current?.close();
-          }}
+          onOpen={
+            onOpen
+              ? (id) => {
+                  if (onOpen(id)) dialog.current?.close();
+                }
+              : undefined
+          }
         />
       </WorkspaceDialog>
     </>

@@ -147,13 +147,13 @@ func (uu *userUsecase) SignUp(
 			return err
 		}
 
-		// AccessTokenとRefreshTokenを発行し、RefreshTokenの有効期限は30日間と新規認証のためFamilyIDには空文字を渡す。
+		// 新規認証では有効期限を30日後にする。DBへの保存前にPostgreSQLのマイクロ秒精度にそろえる。
 		var issueErr error
 		tokens, issueErr = uu.issue(
 			ctx,
 			u,
 			"",
-			now.Add(30*24*time.Hour),
+			now.Add(30*24*time.Hour).Truncate(time.Microsecond),
 		)
 
 		// エラーが返ればTransactionをRollback
@@ -228,7 +228,7 @@ func (uu *userUsecase) Login(
 			ctx,
 			current,
 			"",
-			time.Now().UTC().Add(30*24*time.Hour),
+			time.Now().UTC().Add(30*24*time.Hour).Truncate(time.Microsecond),
 		)
 
 		return err

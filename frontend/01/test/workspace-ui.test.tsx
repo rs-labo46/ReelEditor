@@ -392,3 +392,22 @@ it("設定取得中にログアウトしたらプロジェクト詳細や書き�
   expect(detail).not.toHaveBeenCalled();
   expect(renderMP4).not.toHaveBeenCalled();
 });
+
+it("再編集未公開の管理画面では詳細・名前変更・削除・作成は利用でき、編集を開く操作だけ表示しない", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ProjectMenu active={null} blocked={false} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "プロジェクト管理を開く" }));
+  expect(await screen.findByRole("button", { name: "詳細を見る" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "名前変更" })).toHaveProperty("disabled", false);
+  expect(screen.getByRole("button", { name: "削除" })).toHaveProperty("disabled", false);
+  fireEvent.change(screen.getByRole("textbox", { name: "プロジェクト名" }), { target: { value: "新規リール" } });
+  expect(screen.getByRole("button", { name: /作成する/ })).toHaveProperty("disabled", false);
+  expect(screen.queryByRole("button", { name: "編集を開く" })).toBeNull();
+});

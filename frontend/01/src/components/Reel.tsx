@@ -19,7 +19,8 @@ export default function Reel() {
   const [retiringOwner, setRetiringOwner] = useState<string | null>(null);
   const auth = useAuth();
   const stage = auth.config?.stage ?? 0;
-  const canRead = stage >= 4 && auth.config?.reads === true;
+  const canRead =
+    stage >= 4 && auth.config?.reads === true && !!auth.config.storage_origin;
   const canSave = stage >= 4 && auth.config?.saves === true;
   const editing = useLocalEdit();
   const saving = useSaveEdit();
@@ -172,21 +173,25 @@ export default function Reel() {
                       <ProjectMenu
                         active={saving.active}
                         blocked={blocked || editing.busy || saving.busy}
-                        onOpen={(id) => {
-                          if (blocked || editing.busy || saving.busy)
-                            return false;
-                          if (
-                            editing.edit.sources.length > 0 &&
-                            editing.edit.revision !==
-                              editing.edit.savedRevision &&
-                            !window.confirm(
-                              "未保存の編集を破棄してプロジェクトを開きますか？",
-                            )
-                          )
-                            return false;
-                          void saving.open(id);
-                          return true;
-                        }}
+                        onOpen={
+                          canRead
+                            ? (id) => {
+                                if (blocked || editing.busy || saving.busy)
+                                  return false;
+                                if (
+                                  editing.edit.sources.length > 0 &&
+                                  editing.edit.revision !==
+                                    editing.edit.savedRevision &&
+                                  !window.confirm(
+                                    "未保存の編集を破棄してプロジェクトを開きますか？",
+                                  )
+                                )
+                                  return false;
+                                void saving.open(id);
+                                return true;
+                              }
+                            : undefined
+                        }
                       />
                       {canSave && (
                         <Save save={saving} blocked={blocked || editing.busy} />

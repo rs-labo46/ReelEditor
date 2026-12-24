@@ -13,7 +13,8 @@ import (
 )
 
 type requestBody interface {
-	model.LoginInput | model.SignupInput
+	model.LoginInput | model.SignupInput | model.CreateProjectInput |
+		model.RenameProjectInput | model.VersionInput
 }
 
 // 1つのJSONだけを受け取り、想定外のフィールドを拒否する。
@@ -53,7 +54,7 @@ func ErrorHandler(err error, c echo.Context) {
 			status = 403
 		case "NOT_FOUND":
 			status = 404
-		case "EMAIL_USED":
+		case "EMAIL_USED", "PROJECT_LIMIT", "VERSION_CONFLICT", "PROJECT_NOT_EMPTY", "IDEMPOTENCY_CONFLICT":
 			status = 409
 		case "RATE_LIMITED":
 			status = 429

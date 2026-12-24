@@ -19,6 +19,9 @@ import (
 	"reeleditor/validator"
 	"syscall"
 	"time"
+
+	"github.com/labstack/echo/v4"
+	"gorm.io/gorm"
 )
 
 func main() {
@@ -40,6 +43,41 @@ func run(ctx context.Context, c config.Config, addr string) error {
 	}
 	defer db.CloseDB(conn)
 
+	e, clean := newAPI(conn, c)
+
+	// HTTPサーバーの設定
+	e.Server.ReadHeaderTimeout = 5 * time.Second
+	e.Server.ReadTimeout = 95 * time.Second
+	e.Server.WriteTimeout = 120 * time.Second
+	e.Server.IdleTimeout = 60 * time.Second
+	e.Server.MaxHeaderBytes = 32 << 10
+
+	// 起動に失敗した場合もDBを閉じる。固定ポートはmainで指定する。
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	e.Server.Addr = addr
+	e.Server.Handler = e
+
+	// DBを閉じる前に定期削除の終了を待つ。
+	cleanupCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		clean(cleanupCtx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	return serveHTTP(ctx, e.Server, listener, 15*time.Second)
+}
+
+// 本番と結合テストで同じ依存関係とルートを使用する。
+func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) {
 	// Transaction
 	tx := repository.NewTransaction(conn)
 
@@ -66,10 +104,21 @@ func run(ctx context.Context, c config.Config, addr string) error {
 		c.Production,
 	)
 
+	// Project
+	projectValidator := validator.NewProjectValidator()
+	projectRepository := repository.NewProjectRepository(conn)
+	projectUsecase := usecase.NewProjectUsecase(
+		projectRepository,
+		projectValidator,
+		userRepository,
+		tx,
+	)
+	projectController := controller.NewProjectController(projectUsecase)
+
 	// ConfigController
 	configController := controller.NewConfigController(
 		model.ConfigResponse{
-			Stage:         2,
+			Stage:         3,
 			MinPassword:   validator.MinPassword,
 			StorageOrigin: "",
 			Saves:         false,
@@ -103,37 +152,11 @@ func run(ctx context.Context, c config.Config, addr string) error {
 		c.JWTKey,
 		c.Origin,
 		c.Production,
+		router.ProjectRoutes(projectController),
 	)
-
-	// HTTPサーバーの設定
-	e.Server.ReadHeaderTimeout = 5 * time.Second
-	e.Server.ReadTimeout = 95 * time.Second
-	e.Server.WriteTimeout = 120 * time.Second
-	e.Server.IdleTimeout = 60 * time.Second
-	e.Server.MaxHeaderBytes = 32 << 10
-
-	// 起動に失敗した場合もDBを閉じる。固定ポートはmainで指定する。
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
+	return e, func(ctx context.Context) {
+		cleanup(ctx, rateLimitRepository, refreshTokenRepository)
 	}
-	defer listener.Close()
-	e.Server.Addr = addr
-	e.Server.Handler = e
-
-	// DBを閉じる前に定期削除の終了を待つ。
-	cleanupCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		cleanup(cleanupCtx, rateLimitRepository, refreshTokenRepository)
-	}()
-	defer func() {
-		cancel()
-		<-done
-	}()
-
-	return serveHTTP(ctx, e.Server, listener, 15*time.Second)
 }
 
 // 起動失敗を呼び出し元へ返し、終了時は処理中のリクエストを待つ。

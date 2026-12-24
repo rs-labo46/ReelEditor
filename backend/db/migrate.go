@@ -7,5 +7,5 @@ import (
 )
 
 func Migrate(conn *gorm.DB) error {
-	return conn.AutoMigrate(&model.User{}, &model.RefreshToken{}, &model.RateLimit{})
+	return conn.AutoMigrate(&model.User{}, &model.RefreshToken{}, &model.RateLimit{}, &model.Project{})
 }
