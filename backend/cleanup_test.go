@@ -29,9 +29,19 @@ func TestCleanup(t *testing.T) {
 		cancel()
 		rate := &cleanupRate{err: err}
 		refresh := &cleanupRefresh{err: err}
-		cleanup(ctx, rate, refresh)
-		if rate.calls != 1 || refresh.calls != 1 {
-			t.Fatal("cleanup did not run both repositories")
+		calls := 0
+		cleanup(ctx, rate, refresh, func(_ context.Context, now time.Time) error {
+			calls++
+			if now.IsZero() {
+				t.Fatal("cleanup time is missing")
+			}
+			return err
+		}, func(_ context.Context, _ time.Time) error {
+			calls++
+			return nil
+		})
+		if rate.calls != 1 || refresh.calls != 1 || calls != 2 {
+			t.Fatal("cleanup did not run both repositories and all extra jobs")
 		}
 	}
 }

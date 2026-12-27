@@ -88,7 +88,7 @@ func TestProjectAPIIntegration(t *testing.T) {
 	}
 	w := request("GET", "/api/config", "", "", false, 200, "")
 	var cfg model.ConfigResponse
-	if json.Unmarshal(w.Body.Bytes(), &cfg) != nil || cfg.Stage != 3 || cfg.Saves || cfg.Reads || cfg.StorageOrigin != "" {
+	if json.Unmarshal(w.Body.Bytes(), &cfg) != nil || cfg.Stage != 4 || !cfg.Saves || !cfg.Reads || cfg.StorageOrigin != "http://localhost:3000" {
 		t.Fatal("wrong stage configuration")
 	}
 	w = request("GET", "/api/csrf", "", "", false, 200, "")
@@ -145,7 +145,12 @@ func TestProjectAPIIntegration(t *testing.T) {
 	request("GET", path, "", other, false, 404, "NOT_FOUND")
 	request("PATCH", path, `{"name":"stolen","version":"1"}`, other, true, 404, "NOT_FOUND")
 	request("DELETE", path, `{"version":"1"}`, other, true, 404, "NOT_FOUND")
-	got := readProject(request("GET", path, "", owner, false, 200, ""))
+	w = request("GET", path, "", owner, false, 200, "")
+	got := readProject(w)
+	var detail model.ProjectDetail
+	if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil || detail.Sources == nil || len(detail.Sources) != 0 || detail.Clips == nil || len(detail.Clips) != 0 {
+		t.Fatalf("bad empty sources/clips: %s", w.Body.String())
+	}
 	if got.ID != first.ID || got.Name != "First" {
 		t.Fatal("wrong detail")
 	}

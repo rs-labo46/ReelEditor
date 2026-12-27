@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"reeleditor/model"
+	"reeleditor/repository"
 	"reeleditor/validator"
 )
 
@@ -18,6 +19,7 @@ type projectRepoStub struct {
 	userID, id                           uint64
 	key                                  string
 	created, updated, deleted            int
+	detailCalls                          int
 	written                              model.Project
 }
 
@@ -26,6 +28,7 @@ func (r *projectRepoStub) GetAllProjects(_ context.Context, uid uint64) ([]model
 	return r.list, r.listErr
 }
 func (r *projectRepoStub) GetProjectByID(_ context.Context, uid, id uint64) (model.Project, error) {
+	r.detailCalls++
 	r.userID, r.id = uid, id
 	return r.current, r.detailErr
 }
@@ -50,11 +53,65 @@ func (r *projectRepoStub) DeleteProject(_ context.Context, p model.Project) erro
 	return r.writeErr
 }
 
+// 第4編の詳細取得が素材とクリップを読み込むためのテスト用Repository。
+// 詳細取得以外の操作は許可しない。意図しない呼び出しはテストを失敗させる。
+type sourceRepoStub struct {
+	sources                        []model.Source
+	clips                          []model.Clip
+	sourcesErr, clipsErr           error
+	sourceProjectID, clipProjectID uint64
+	sourceCalls, clipCalls         int
+}
+
+var _ repository.ISourceRepository = (*sourceRepoStub)(nil)
+
+func (r *sourceRepoStub) GetSources(_ context.Context, pid uint64) ([]model.Source, error) {
+	r.sourceCalls++
+	r.sourceProjectID = pid
+	return r.sources, r.sourcesErr
+}
+func (r *sourceRepoStub) GetClips(_ context.Context, pid uint64) ([]model.Clip, error) {
+	r.clipCalls++
+	r.clipProjectID = pid
+	return r.clips, r.clipsErr
+}
+func (*sourceRepoStub) GetSource(context.Context, uint64, uint64) (model.Source, error) {
+	panic("unexpected GetSource in project test")
+}
+func (*sourceRepoStub) GetForDelete(context.Context, uint64, uint64) (model.Source, error) {
+	panic("unexpected GetForDelete in project test")
+}
+func (*sourceRepoStub) GetByKey(context.Context, uint64, string) (model.Source, error) {
+	panic("unexpected source GetByKey in project test")
+}
+func (*sourceRepoStub) CreateSource(context.Context, *model.Source) error {
+	panic("unexpected CreateSource in project test")
+}
+func (*sourceRepoStub) UpdateSource(context.Context, *model.Source) error {
+	panic("unexpected UpdateSource in project test")
+}
+func (*sourceRepoStub) SaveFile(context.Context, model.SourceFile) error {
+	panic("unexpected SaveFile in project test")
+}
+func (*sourceRepoStub) GetFile(context.Context, uint64) ([]byte, error) {
+	panic("unexpected GetFile in project test")
+}
+func (*sourceRepoStub) DeleteFile(context.Context, uint64) error {
+	panic("unexpected DeleteFile in project test")
+}
+func (*sourceRepoStub) Expire(context.Context, time.Time) error {
+	panic("unexpected Expire in project test")
+}
+func (*sourceRepoStub) ReplaceClips(context.Context, uint64, []model.Clip) error {
+	panic("unexpected ReplaceClips in project test")
+}
+
 func projectFixture() (*projectUsecase, *projectRepoStub, *authRepo, model.Session) {
 	s := model.Session{UserID: 7, Version: 2}
 	r := &projectRepoStub{current: model.Project{ID: 9, UserID: 7, Name: "before", Version: 3}, keyErr: model.ErrNotFound, list: []model.Project{}}
+	sr := &sourceRepoStub{sources: []model.Source{}, clips: []model.Clip{}}
 	u := &authRepo{user: model.User{ID: 7, TokenVersion: 2, Status: "active"}}
-	return NewProjectUsecase(r, validator.NewProjectValidator(), u, directTx{}).(*projectUsecase), r, u, s
+	return NewProjectUsecase(r, sr, validator.NewProjectValidator(), u, directTx{}).(*projectUsecase), r, u, s
 }
 
 func TestProjectReadUsecase(t *testing.T) {
@@ -66,7 +123,7 @@ func TestProjectReadUsecase(t *testing.T) {
 		t.Fatalf("list=%+v err=%v", got, err)
 	}
 	detail, err := p.GetProjectByID(ctx, s, 9)
-	if err != nil || detail.Project.ID != 9 || r.id != 9 || r.userID != s.UserID {
+	if err != nil || detail.Project.ID != 9 || r.id != 9 || r.userID != s.UserID || detail.Sources == nil || len(detail.Sources) != 0 || detail.Clips == nil || len(detail.Clips) != 0 {
 		t.Fatalf("detail=%+v err=%v", detail, err)
 	}
 	r.listErr = model.ErrUnavailable
@@ -75,6 +132,54 @@ func TestProjectReadUsecase(t *testing.T) {
 	r.detailErr = model.ErrNotFound
 	_, err = p.GetProjectByID(ctx, s, 10)
 	assertAuthError(t, err, model.ErrNotFound)
+}
+
+// 詳細取得は本人確認後に素材・クリップを取得し、途中の失敗を握りつぶさない。
+func TestProjectDetailWithSources(t *testing.T) {
+	p, r, _, s := projectFixture()
+	sr := p.sr.(*sourceRepoStub)
+	r.current.SourceCount = 1
+	r.current.ClipCount = 1
+	sr.sources = []model.Source{{ID: 11, ProjectID: 9, State: "ready", OriginalName: "sample.mp4"}}
+	sr.clips = []model.Clip{{ProjectID: 9, Position: 1, SourceID: 11, StartUS: 0, EndUS: 1_000_000}}
+	got, err := p.GetProjectByID(context.Background(), s, 9)
+	if err != nil || got.Project.ID != 9 || len(got.Sources) != 1 || len(got.Clips) != 1 || got.Sources[0].ID != 11 || got.Clips[0].SourceID != 11 || got.Clips[0].EndUS != 1_000_000 {
+		t.Fatalf("detail=%+v err=%v", got, err)
+	}
+	if r.userID != s.UserID || sr.sourceProjectID != 9 || sr.clipProjectID != 9 || sr.sourceCalls != 1 || sr.clipCalls != 1 {
+		t.Fatal("detail read used wrong scope or call count")
+	}
+}
+
+func TestProjectDetailFailures(t *testing.T) {
+	fail := errors.New("database failure")
+	for _, tc := range []struct {
+		name                                 string
+		setup                                func(*projectUsecase, *projectRepoStub, *sourceRepoStub, *authRepo)
+		want                                 error
+		projectCalls, sourceCalls, clipCalls int
+	}{
+		{"revoked", func(_ *projectUsecase, _ *projectRepoStub, _ *sourceRepoStub, u *authRepo) { u.user.TokenVersion++ }, model.ErrAuth, 0, 0, 0},
+		{"lock failure", func(_ *projectUsecase, _ *projectRepoStub, _ *sourceRepoStub, u *authRepo) { u.lockErr = fail }, fail, 0, 0, 0},
+		{"transaction failure", func(p *projectUsecase, _ *projectRepoStub, _ *sourceRepoStub, _ *authRepo) { p.tx = directTx{fail} }, fail, 0, 0, 0},
+		{"not owned or not found", func(_ *projectUsecase, r *projectRepoStub, _ *sourceRepoStub, _ *authRepo) {
+			r.detailErr = model.ErrNotFound
+		}, model.ErrNotFound, 1, 0, 0},
+		{"project failure", func(_ *projectUsecase, r *projectRepoStub, _ *sourceRepoStub, _ *authRepo) { r.detailErr = fail }, fail, 1, 0, 0},
+		{"source failure", func(_ *projectUsecase, _ *projectRepoStub, sr *sourceRepoStub, _ *authRepo) { sr.sourcesErr = fail }, fail, 1, 1, 0},
+		{"clip failure", func(_ *projectUsecase, _ *projectRepoStub, sr *sourceRepoStub, _ *authRepo) { sr.clipsErr = fail }, fail, 1, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, r, u, s := projectFixture()
+			sr := p.sr.(*sourceRepoStub)
+			tc.setup(p, r, sr, u)
+			_, err := p.GetProjectByID(context.Background(), s, 9)
+			assertAuthError(t, err, tc.want)
+			if r.detailCalls != tc.projectCalls || sr.sourceCalls != tc.sourceCalls || sr.clipCalls != tc.clipCalls || r.created != 0 || r.updated != 0 || r.deleted != 0 {
+				t.Fatalf("unexpected calls: project=%d source=%d clip=%d", r.detailCalls, sr.sourceCalls, sr.clipCalls)
+			}
+		})
+	}
 }
 
 func TestProjectCreateUsecase(t *testing.T) {

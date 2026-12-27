@@ -126,3 +126,22 @@ func ProjectRoutes(pc controller.IProjectController) Register {
 		projects.DELETE("/:projectId", pc.DeleteProject)
 	}
 }
+
+func SourceRoutes(sc controller.ISourceController) Register {
+	return func(e *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware) {
+		mediaLimit := middleware.MediaLimit(2)
+		project := auth.Group("/projects/:projectId", echomw.BodyLimit("16KiB"))
+		project.PUT("/edit", sc.SaveEdit)
+		sources := project.Group("/sources")
+		sources.POST("", sc.Reserve, rl.IPLimiter("reserve", 30, time.Minute))
+		sources.GET("/:sourceId", sc.GetSource)
+		sources.POST("/:sourceId/complete", sc.Complete, rl.IPLimiter("probe", 30, time.Minute), mediaLimit)
+		sources.POST("/:sourceId/read-url", sc.ReadURL)
+		sources.DELETE("/:sourceId", sc.DeleteSource)
+
+		// 転送用URLは署名・有効期限・所有者・TokenVersionをUsecaseで照合する。
+		storage := e.Group("/__local-storage", rl.IPLimiter("transfer", 60, time.Minute), mediaLimit)
+		storage.PUT("/:sourceId", sc.Upload)
+		storage.GET("/:sourceId", sc.Read)
+	}
+}

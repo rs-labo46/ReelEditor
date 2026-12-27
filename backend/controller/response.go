@@ -14,7 +14,8 @@ import (
 
 type requestBody interface {
 	model.LoginInput | model.SignupInput | model.CreateProjectInput |
-		model.RenameProjectInput | model.VersionInput
+		model.RenameProjectInput | model.VersionInput | model.ReserveInput |
+		model.EditInput
 }
 
 // 1つのJSONだけを受け取り、想定外のフィールドを拒否する。
@@ -50,12 +51,17 @@ func ErrorHandler(err error, c echo.Context) {
 			status = 400
 		case "AUTH_REQUIRED", "AUTH_FAILED":
 			status = 401
-		case "CSRF_INVALID":
+		case "CSRF_INVALID", "UPLOAD_FORBIDDEN", "READ_FORBIDDEN":
 			status = 403
 		case "NOT_FOUND":
 			status = 404
-		case "EMAIL_USED", "PROJECT_LIMIT", "VERSION_CONFLICT", "PROJECT_NOT_EMPTY", "IDEMPOTENCY_CONFLICT":
+		case "EMAIL_USED", "PROJECT_LIMIT", "VERSION_CONFLICT", "PROJECT_NOT_EMPTY", "IDEMPOTENCY_CONFLICT",
+			"SOURCE_LIMIT", "SOURCE_IN_USE", "ALREADY_UPLOADED":
 			status = 409
+		case "SOURCE_TOO_LARGE":
+			status = 413
+		case "MEDIA_INVALID":
+			status = 415
 		case "RATE_LIMITED":
 			status = 429
 		case "UNAVAILABLE":

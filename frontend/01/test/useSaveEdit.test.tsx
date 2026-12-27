@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useSaveEdit } from "../src/hooks/useSaveEdit";
 import { getConfig } from "../src/api/authClient";
+import { create } from "../src/api/projectClient";
 import { detail, deleteSource, saveAPI } from "../src/api/saveClient";
 import { loadEdit, saveEdit, sourceID } from "../src/media/save";
 import { ApiError } from "../src/api/errors";
@@ -15,6 +16,7 @@ import { useEditStore } from "../src/store/edit";
 import type { EditState, MediaInfo } from "../src/editor/types";
 import type { Detail, Source } from "../src/types/save";
 vi.mock("../src/api/authClient", () => ({ getConfig: vi.fn() }));
+vi.mock("../src/api/projectClient", () => ({ create: vi.fn() }));
 vi.mock("../src/api/saveClient", () => ({ detail: vi.fn(), deleteSource: vi.fn(), saveAPI: {} }));
 vi.mock("../src/media/save", () => ({ loadEdit: vi.fn(), saveEdit: vi.fn(), sourceID: vi.fn() }));
 const project = { id: "1", name: "demo", version: "3", source_count: 0, clip_count: 0 };
@@ -126,7 +128,7 @@ it("不要素材の削除失敗を成功扱いにせず編集を保持する", a
   vi.mocked(detail).mockResolvedValue({ ...d, sources: [source] });
   vi.mocked(deleteSource).mockRejectedValueOnce(new Error("削除失敗"));
   await act(async () => { await result.current.save(); });
-  expect(result.current.error).toBe("削除失敗"); expect(useEditStore.getState().edit).toMatchObject({ revision: 1, savedRevision: 0 }); expect(result.current.active?.version).toBe("3");
+  expect(result.current.error).toBe("削除失敗"); expect(useEditStore.getState().edit).toMatchObject({ revision: 1, savedRevision: 0 }); expect(result.current.active?.version).toBe("4");
 });
 it("不要素材削除の途中で中断した場合は保存済み番号を進めない", async () => {
   const { result } = setup(); await act(async () => { await result.current.open("1"); });
@@ -160,4 +162,115 @@ it("プロジェクト復元中の再操作で別の読み込みを開始しな�
   expect(detail).toHaveBeenCalledExactlyOnceWith("1"); expect(saveEdit).not.toHaveBeenCalled();
   await act(async () => { finish(empty); await opening; });
   expect(result.current.active?.id).toBe("1"); expect(result.current.busy).toBe(false);
+});
+
+// 初回保存では元動画と編集を置換せず、作成したプロジェクトに直接保存する。
+const initialProject = { ...project, version: "1" };
+function draft(): EditState {
+  return {
+    sources: [{ localId: "local:1", file: new File(["1234"], "a.mp4"), url: "blob:draft", info }],
+    clips: [
+      { id: "b", sourceId: "local:1", startUs: 1_000_000, endUs: 2_000_000, cropX: 2000, cropY: 8000 },
+      { id: "a", sourceId: "local:1", startUs: 0, endUs: 1_000_000, cropX: 5000, cropY: 5000 },
+    ],
+    revision: 5,
+    savedRevision: null,
+  };
+}
+function initialSave() {
+  const before = draft();
+  useEditStore.getState().replaceEdit(before);
+  vi.mocked(create).mockResolvedValue(initialProject);
+  vi.mocked(detail).mockResolvedValue({ ...d, project: initialProject });
+  vi.mocked(saveEdit).mockResolvedValue({ project: { ...initialProject, version: "2" }, clips: [] });
+  return { before, ...setup() };
+}
+it("初回保存はopenを呼ばずFile・URL・分割・並び順・位置を保持して保存する", async () => {
+  const { before, result } = initialSave();
+  await act(async () => { await result.current.save(" demo "); });
+  expect(create).toHaveBeenCalledExactlyOnceWith("demo", expect.any(String));
+  expect(loadEdit).not.toHaveBeenCalled();
+  expect(saveEdit).toHaveBeenCalledExactlyOnceWith(saveAPI, before, { ...d, project: initialProject }, config.storage_origin, expect.any(Map), expect.any(AbortSignal), expect.any(Function));
+  expect(useEditStore.getState().edit.sources).toBe(before.sources);
+  expect(useEditStore.getState().edit.clips).toBe(before.clips);
+  expect(useEditStore.getState().edit.savedRevision).toBe(5);
+  expect(revoke).not.toHaveBeenCalled();
+  expect(result.current.active).toEqual({ id: "1", name: "demo", version: "2", owner: "1" });
+  expect(lastProject("1")).toBe("1");
+});
+it("作成の応答が失われた場合は同じキーで再試行し、編集を保持する", async () => {
+  const { before, result } = initialSave();
+  vi.mocked(create).mockRejectedValueOnce(new Error("作成応答の消失"));
+  await act(async () => { await result.current.save("demo"); });
+  expect(result.current.error).toBe("作成応答の消失");
+  expect(result.current.active).toBeNull(); expect(saveEdit).not.toHaveBeenCalled();
+  expect(useEditStore.getState().edit).toBe(before);
+  await act(async () => { await result.current.save("demo"); });
+  expect(create).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(create).mock.calls[1]).toEqual(vi.mocked(create).mock.calls[0]);
+  expect(result.current.active?.version).toBe("2");
+});
+it("作成後に動画保存が失敗しても次回は作成せず同じプロジェクトに保存する", async () => {
+  const { before, result } = initialSave();
+  vi.mocked(saveEdit).mockRejectedValueOnce(new Error("アップロード失敗"));
+  await act(async () => { await result.current.save("demo"); });
+  expect(result.current.active?.id).toBe("1");
+  expect(result.current.active?.version).toBe("1");
+  expect(result.current.error).toBe("アップロード失敗");
+  expect(useEditStore.getState().edit).toBe(before);
+  await act(async () => { await result.current.save(); });
+  expect(create).toHaveBeenCalledOnce(); expect(loadEdit).not.toHaveBeenCalled();
+  expect(saveEdit).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(saveEdit).mock.calls[1][1]).toBe(before);
+  expect(vi.mocked(saveEdit).mock.calls[1][4]).toBe(vi.mocked(saveEdit).mock.calls[0][4]);
+  expect(result.current.active?.version).toBe("2");
+});
+it("新規保存の連打は二重作成にならない", async () => {
+  const { result } = initialSave();
+  await act(async () => { await Promise.all([result.current.save("demo"), result.current.save("demo")]); });
+  expect(create).toHaveBeenCalledOnce(); expect(saveEdit).toHaveBeenCalledOnce();
+});
+it("初回作成中に利用者が切り替わったら旧プロジェクトに保存しない", async () => {
+  const { result } = initialSave();
+  let finish: (p: typeof initialProject) => void = () => {};
+  vi.mocked(create).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let pending = Promise.resolve();
+  act(() => { pending = result.current.save("demo"); });
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  act(() => useStore.getState().setUser({ ...user, id: "2" }));
+  await act(async () => { finish(initialProject); await pending; });
+  expect(detail).not.toHaveBeenCalled(); expect(saveEdit).not.toHaveBeenCalled();
+  expect(result.current.active).toBeNull(); expect(useEditStore.getState().edit.sources).toHaveLength(0);
+});
+it.each(["guest", "unpublished", "empty", "invalid-clips", "invalid-name", "project-limit", "nonempty-replay"])("初回保存の拒否で素材転送を開始しない: %s", async scenario => {
+  const before = draft();
+  if (scenario === "guest") useStore.getState().setUser(null);
+  if (scenario === "unpublished") vi.mocked(getConfig).mockResolvedValue({ ...config, stage: 3 });
+  const next = scenario === "empty" ? empty : scenario === "invalid-clips" ? { ...before, clips: [{ ...before.clips[0], startUs: -1 }] } : before;
+  useEditStore.getState().replaceEdit(next);
+  vi.mocked(create).mockResolvedValue(scenario === "nonempty-replay" ? { ...initialProject, source_count: 1 } : initialProject);
+  if (scenario === "project-limit") vi.mocked(create).mockRejectedValue(new ApiError({ kind: "HTTP_ERROR", status: 409, code: "PROJECT_LIMIT" }, "最大2件です"));
+  const { result } = setup();
+  await act(async () => { await result.current.save(scenario === "invalid-name" ? "x".repeat(51) : "demo"); });
+  expect(saveEdit).not.toHaveBeenCalled(); expect(detail).not.toHaveBeenCalled();
+  expect(loadEdit).not.toHaveBeenCalled(); expect(result.current.active).toBeNull();
+  expect(useEditStore.getState().edit).toBe(next);
+  if (!["project-limit", "nonempty-replay"].includes(scenario)) expect(create).not.toHaveBeenCalled();
+  if (scenario === "project-limit") expect(result.current.error).toBe("最大2件です");
+});
+it("編集保存後に不要素材削除が失敗した場合は確認済み版番号から再試行する", async () => {
+  const { result } = setup(); await act(async () => { await result.current.open("1"); });
+  act(() => useEditStore.getState().replaceEdit({ ...empty, revision: 1 }));
+  vi.mocked(detail).mockResolvedValue({ ...d, sources: [source] });
+  vi.mocked(deleteSource).mockRejectedValueOnce(new Error("削除失敗"));
+  await act(async () => { await result.current.save(); });
+  expect(result.current.active?.version).toBe("4");
+  expect(useEditStore.getState().edit.savedRevision).toBe(0);
+  vi.mocked(detail).mockResolvedValue({ ...d, project: { ...project, version: "4" }, sources: [source] });
+  vi.mocked(saveEdit).mockResolvedValue({ project: { ...project, version: "5" }, clips: [] });
+  vi.mocked(deleteSource).mockResolvedValue("6");
+  await act(async () => { await result.current.save(); });
+  expect(deleteSource).toHaveBeenLastCalledWith("1", "2", "5", expect.any(AbortSignal));
+  expect(result.current.active?.version).toBe("6");
+  expect(useEditStore.getState().edit.savedRevision).toBe(1);
 });

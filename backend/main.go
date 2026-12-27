@@ -107,22 +107,39 @@ func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) 
 	// Project
 	projectValidator := validator.NewProjectValidator()
 	projectRepository := repository.NewProjectRepository(conn)
+	sourceRepository := repository.NewSourceRepository(conn)
 	projectUsecase := usecase.NewProjectUsecase(
 		projectRepository,
+		sourceRepository,
 		projectValidator,
 		userRepository,
 		tx,
 	)
 	projectController := controller.NewProjectController(projectUsecase)
 
+	// Source
+	sourceValidator := validator.NewSourceValidator()
+	mediaValidator := validator.NewMediaValidator()
+	sourceUsecase := usecase.NewSourceUsecase(
+		sourceRepository,
+		projectRepository,
+		userRepository,
+		tx,
+		sourceValidator,
+		mediaValidator,
+		c.Origin,
+		c.RefreshKey,
+	)
+	sourceController := controller.NewSourceController(sourceUsecase)
+
 	// ConfigController
 	configController := controller.NewConfigController(
 		model.ConfigResponse{
-			Stage:         3,
+			Stage:         4,
 			MinPassword:   validator.MinPassword,
-			StorageOrigin: "",
-			Saves:         false,
-			Reads:         false,
+			StorageOrigin: c.Origin,
+			Saves:         true,
+			Reads:         true,
 		},
 	)
 
@@ -153,9 +170,10 @@ func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) 
 		c.Origin,
 		c.Production,
 		router.ProjectRoutes(projectController),
+		router.SourceRoutes(sourceController),
 	)
 	return e, func(ctx context.Context) {
-		cleanup(ctx, rateLimitRepository, refreshTokenRepository)
+		cleanup(ctx, rateLimitRepository, refreshTokenRepository, sourceRepository.Expire)
 	}
 }
 
@@ -192,6 +210,7 @@ func cleanup(
 	ctx context.Context,
 	rr repository.IRateLimitRepository,
 	rtr repository.IRefreshTokenRepository,
+	jobs ...func(context.Context, time.Time) error,
 ) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -205,6 +224,13 @@ func cleanup(
 
 		if err := rtr.DeleteExpired(ctx, now); err != nil {
 			log.Print("認証の期限処理に失敗")
+		}
+
+		// 起動時にも処理し、停止中に期限を過ぎたデータを回収する。
+		for _, job := range jobs {
+			if err := job(ctx, now); err != nil {
+				log.Print("データ削除に失敗。次回再試行します")
+			}
 		}
 
 		select {

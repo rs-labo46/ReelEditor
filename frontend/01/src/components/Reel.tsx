@@ -10,13 +10,20 @@ import { Editor } from "../editor/Editor";
 import useLocalEdit from "../hooks/useLocalEdit";
 import ProjectMenu from "./ProjectMenu";
 import Save from "./Save";
+
 import { useSaveEdit } from "../hooks/useSaveEdit";
 import Export from "./Export";
 import { lastProject } from "../hooks/lastProject";
 import Retirement from "./Retirement";
+import SaveProjectDialog from "./SaveProjectDialog";
 
 export default function Reel() {
   const [retiringOwner, setRetiringOwner] = useState<string | null>(null);
+  const [saveOwner, setSaveOwner] = useState<string | null>(null);
+  const [saveName, setSaveName] = useState<{
+    owner: string;
+    name: string;
+  } | null>(null);
   const auth = useAuth();
   const stage = auth.config?.stage ?? 0;
   const canRead =
@@ -31,6 +38,31 @@ export default function Reel() {
   const signup = path === "/signup";
   const login = path === "/login";
   const blocked = auth.busy || auth.checking;
+  const saveRequested =
+    (signup || login) && location.state?.saveRequested === true;
+  const firstSave = () => {
+    if (
+      blocked ||
+      editing.busy ||
+      saving.busy ||
+      !canSave ||
+      editing.edit.sources.length === 0
+    )
+      return;
+    if (!user) navigate("/login", { state: { saveRequested: true } });
+    else setSaveOwner(user.id);
+  };
+  // 保存ダイアログと入力名を別の利用者へ引き継がない。
+  useEffect(
+    () =>
+      useStore.subscribe((next, previous) => {
+        if (previous.user && previous.user.id !== next.user?.id) {
+          setSaveOwner(null);
+          setSaveName(null);
+        }
+      }),
+    [],
+  );
   const restored = useRef(false);
   // 初回の認証復元後だけ、同じ利用者の最後のプロジェクトを開く。
   // ログイン・会員登録後や未保存のゲスト編集を自動的に上書きしない。
@@ -65,11 +97,24 @@ export default function Reel() {
     saving.active !== null &&
     editing.edit.savedRevision !== null &&
     editing.edit.savedRevision === editing.edit.revision;
+  // ゲストのFileはタブ内だけに保持する。未保存のまま離れる場合はブラウザに警告を依頼する。
+  const hasUnsaved =
+    !saved && (editing.edit.sources.length > 0 || saving.active !== null);
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsaved]);
   return (
     <main className={`app-shell ${!signup && !login ? "studio-shell" : ""}`}>
       <Account
         busy={blocked || saving.busy}
         logout={auth.logout}
+        saveRequested={saveRequested}
         onRetire={
           user && stage >= 6 ? () => setRetiringOwner(user.id) : undefined
         }
@@ -113,7 +158,17 @@ export default function Reel() {
               minPassword={auth.minPassword}
               onSignup={auth.signUp}
               onLogin={auth.login}
-              onSuccess={() => navigate("/", { replace: true })}
+              saveRequested={saveRequested}
+              onSuccess={() => {
+                const owner = useStore.getState().user?.id;
+                if (
+                  saveRequested &&
+                  owner &&
+                  useEditStore.getState().edit.sources.length > 0
+                )
+                  setSaveOwner(owner);
+                navigate("/", { replace: true });
+              }}
             />
             <aside
               className="auth-visual min-h-[375px] p-[30px] rounded-[18px] border border-[#d6d9de] grid place-items-center gap-[15px]"
@@ -168,35 +223,39 @@ export default function Reel() {
                 blocked={editing.busy || saving.busy || blocked}
                 isSaved={saved}
                 actions={
-                  user && stage >= 3 ? (
+                  (user && stage >= 3) || canSave ? (
                     <>
-                      <ProjectMenu
-                        active={saving.active}
-                        blocked={blocked || editing.busy || saving.busy}
-                        onOpen={
-                          canRead
-                            ? (id) => {
-                                if (blocked || editing.busy || saving.busy)
-                                  return false;
-                                if (
-                                  editing.edit.sources.length > 0 &&
-                                  editing.edit.revision !==
-                                    editing.edit.savedRevision &&
-                                  !window.confirm(
-                                    "未保存の編集を破棄してプロジェクトを開きますか？",
+                      {user && stage >= 3 && (
+                        <ProjectMenu
+                          active={saving.active}
+                          blocked={blocked || editing.busy || saving.busy}
+                          onOpen={
+                            canRead
+                              ? (id) => {
+                                  if (blocked || editing.busy || saving.busy)
+                                    return false;
+                                  if (
+                                    hasUnsaved &&
+                                    !window.confirm(
+                                      "未保存の編集を破棄してプロジェクトを開きますか？",
+                                    )
                                   )
-                                )
-                                  return false;
-                                void saving.open(id);
-                                return true;
-                              }
-                            : undefined
-                        }
-                      />
-                      {canSave && (
-                        <Save save={saving} blocked={blocked || editing.busy} />
+                                    return false;
+                                  void saving.open(id);
+                                  return true;
+                                }
+                              : undefined
+                          }
+                        />
                       )}
-                      {stage >= 5 && canRead && canSave && (
+                      {canSave && (
+                        <Save
+                          save={saving}
+                          blocked={blocked || editing.busy}
+                          onFirstSave={firstSave}
+                        />
+                      )}
+                      {user && stage >= 5 && canRead && canSave && (
                         <Export
                           saving={saving}
                           disabled={blocked || editing.busy || saving.busy}
@@ -227,6 +286,23 @@ export default function Reel() {
                   )
                 }
               />
+              {user &&
+                saveOwner === user.id &&
+                canSave &&
+                !saving.active &&
+                !saving.busy && (
+                  <SaveProjectDialog
+                    initialName={
+                      saveName?.owner === user.id ? saveName.name : ""
+                    }
+                    onCancel={() => setSaveOwner(null)}
+                    onSubmit={(name) => {
+                      setSaveName({ owner: user.id, name });
+                      setSaveOwner(null);
+                      void saving.save(name);
+                    }}
+                  />
+                )}
             </>
           )}
       </div>

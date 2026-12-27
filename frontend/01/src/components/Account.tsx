@@ -5,9 +5,15 @@ type Props = {
   busy: boolean;
   logout: () => Promise<void>;
   onRetire?: () => void;
+  saveRequested?: boolean;
 };
 
-export default function Account({ busy, logout, onRetire }: Props) {
+export default function Account({
+  busy,
+  logout,
+  onRetire,
+  saveRequested = false,
+}: Props) {
   const user = useStore((s) => s.user);
   return (
     <header className="app-topbar top min-h-[74px] flex justify-between items-center flex-wrap gap-[14px] py-[14px] px-[clamp(18px,3vw,44px)] bg-[#ffffff] border-b border-b-[color:var(--border)]">
@@ -62,10 +68,18 @@ export default function Account({ busy, logout, onRetire }: Props) {
           </>
         ) : (
           <>
-            <Link className="nav-link" to="/login">
+            <Link
+              className="nav-link"
+              to="/login"
+              state={saveRequested ? { saveRequested: true } : undefined}
+            >
               ログイン
             </Link>
-            <Link className="nav-link nav-link-strong" to="/signup">
+            <Link
+              className="nav-link nav-link-strong"
+              to="/signup"
+              state={saveRequested ? { saveRequested: true } : undefined}
+            >
               無料で始める
             </Link>
           </>

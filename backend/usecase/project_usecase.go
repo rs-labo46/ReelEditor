@@ -20,6 +20,7 @@ type IProjectUsecase interface {
 
 type projectUsecase struct {
 	pr repository.IProjectRepository
+	sr repository.ISourceRepository
 	pv validator.IProjectValidator
 	ur repository.IUserRepository
 	tx repository.ITransaction
@@ -27,14 +28,15 @@ type projectUsecase struct {
 
 func NewProjectUsecase(
 	pr repository.IProjectRepository,
+	sr repository.ISourceRepository,
 	pv validator.IProjectValidator,
 	ur repository.IUserRepository,
 	tx repository.ITransaction,
 ) IProjectUsecase {
-	return &projectUsecase{pr, pv, ur, tx}
+	return &projectUsecase{pr, sr, pv, ur, tx}
 }
 
-// 同じ利用者の同時操作。ロック後に認証の有効性を再確認する。
+// 同じ利用者の同時操作を直列化する。ロック後に認証の有効性を再確認する。
 func withUser(ctx context.Context, s model.Session, tx repository.ITransaction, ur repository.IUserRepository, fn func(context.Context) error) error {
 	return tx.Within(ctx, func(ctx context.Context) error {
 		u, err := ur.LockUser(ctx, s.UserID)
@@ -55,8 +57,21 @@ func (pu *projectUsecase) GetProjectByID(
 	s model.Session,
 	id uint64,
 ) (model.ProjectDetail, error) {
-	p, err := pu.pr.GetProjectByID(ctx, s.UserID, id)
-	return model.ProjectDetail{Project: p}, err
+	var out model.ProjectDetail
+	err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error {
+		var err error
+		out.Project, err = pu.pr.GetProjectByID(ctx, s.UserID, id)
+		if err != nil {
+			return err
+		}
+		out.Sources, err = pu.sr.GetSources(ctx, id)
+		if err != nil {
+			return err
+		}
+		out.Clips, err = pu.sr.GetClips(ctx, id)
+		return err
+	})
+	return out, err
 }
 
 func (pu *projectUsecase) CreateProject(

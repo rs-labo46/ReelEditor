@@ -6,12 +6,14 @@ import { msw } from "msw/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss(), msw()],
 
-  // APIへのリクエストをEchoサーバーに転送する。
   server: {
     proxy: {
+      "/__local-storage": {
+        target: process.env.VITE_API_TARGET ?? "http://localhost:8080",
+        changeOrigin: true,
+      },
       "/api": {
         target: process.env.VITE_API_TARGET ?? "http://localhost:8080",
-
         changeOrigin: true,
       },
     },

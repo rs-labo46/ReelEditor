@@ -98,8 +98,8 @@ func TestProjectRepository(t *testing.T) {
 	if err := pr.CreateProject(ctx, &duplicate); err == nil {
 		t.Fatal("deleted create key reused")
 	}
-	// DB障害（存在しないテーブル）をNotFoundとして扱わない。
-	must(t, conn.Exec("DROP TABLE projects").Error)
+	// 第4編の外部キーを壊さず、隔離スキーマ内でテーブル名を変更してDB障害を再現する。
+	must(t, conn.Exec("ALTER TABLE projects RENAME TO projects_unavailable").Error)
 	_, err = pr.GetAllProjects(ctx, u.ID)
 	if err == nil {
 		t.Fatal("list failure lost")
@@ -120,7 +120,7 @@ func TestProjectConcurrentCreateAndRename(t *testing.T) {
 	ur := repository.NewUserRepository(conn)
 	u := model.User{Name: "Owner", Email: "owner@example.test", PasswordHash: "test-only", Status: "active", CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	must(t, ur.CreateUser(ctx, &u))
-	pu := usecase.NewProjectUsecase(repository.NewProjectRepository(conn), validator.NewProjectValidator(), ur, repository.NewTransaction(conn))
+	pu := usecase.NewProjectUsecase(repository.NewProjectRepository(conn), repository.NewSourceRepository(conn), validator.NewProjectValidator(), ur, repository.NewTransaction(conn))
 	s := model.Session{UserID: u.ID, Version: u.TokenVersion}
 	type result struct {
 		p       model.Project
@@ -190,8 +190,8 @@ func TestProjectConcurrentCreateAndRename(t *testing.T) {
 	}
 	detail, err := pu.GetProjectByID(ctx, s, first.ID)
 	must(t, err)
-	if detail.Project.Version != 2 {
-		t.Fatal("wrong final version")
+	if detail.Project.Version != 2 || detail.Sources == nil || len(detail.Sources) != 0 || detail.Clips == nil || len(detail.Clips) != 0 {
+		t.Fatal("wrong final version or empty detail")
 	}
 	must(t, pu.DeleteProject(ctx, s, first.ID, model.VersionInput{Version: 2}))
 	_, _, err = pu.CreateProject(ctx, s, model.CreateProjectInput{Name: first.InitialName, CreateKey: first.CreateKey})

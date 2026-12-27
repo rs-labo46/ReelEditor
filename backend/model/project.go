@@ -41,7 +41,9 @@ type ProjectList struct {
 }
 
 type ProjectDetail struct {
-	Project Project `json:"project"`
+	Project Project  `json:"project"`
+	Sources []Source `json:"sources"`
+	Clips   []Clip   `json:"clips"`
 }
 
 var (

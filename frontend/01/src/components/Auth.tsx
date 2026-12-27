@@ -8,6 +8,7 @@ type Props = {
   onSignup: (value: SignupInput) => Promise<boolean>;
   onLogin: (value: LoginInput) => Promise<boolean>;
   onSuccess: () => void;
+  saveRequested?: boolean;
 };
 
 export default function Auth({
@@ -17,6 +18,7 @@ export default function Auth({
   onSignup,
   onLogin,
   onSuccess,
+  saveRequested = false,
 }: Props) {
   async function submit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
@@ -47,6 +49,11 @@ export default function Auth({
           ? "アカウントを作成すると、編集の保存と再編集ができるようになります。"
           : "アカウントにログインして、作業を続きから再開できます。"}
       </p>
+      {saveRequested && (
+        <p role="status">
+          ログインまたは会員登録後、現在の編集を新規プロジェクトとして保存できます。
+        </p>
+      )}
       <form
         onSubmit={(e) => {
           void submit(e);
@@ -101,14 +108,21 @@ export default function Auth({
       <p className="auth-foot">
         {signup ? (
           <>
-            すでにアカウントをお持ちですか？ <Link to="/login">ログイン</Link>
+            すでにアカウントをお持ちですか？{" "}
+            <Link to="/login" state={saveRequested ? { saveRequested: true } : undefined}>
+              ログイン
+            </Link>
           </>
         ) : (
           <>
-            初めての方は <Link to="/signup">会員登録</Link>
+            初めての方は{" "}
+            <Link to="/signup" state={saveRequested ? { saveRequested: true } : undefined}>
+              会員登録
+            </Link>
           </>
         )}
       </p>
+      {saveRequested && !blocked && <Link to="/">編集画面に戻る</Link>}
     </section>
   );
 }
