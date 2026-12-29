@@ -46,7 +46,19 @@ func (pc *projectController) GetProjectByID(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	detail, err := pc.pu.GetProjectByID(c.Request().Context(), session(c), id)
+	var detail model.ProjectDetail
+	if values, ok := c.QueryParams()["export_version"]; ok {
+		if len(values) != 1 {
+			return model.ErrInvalid
+		}
+		version, parseErr := strconv.ParseUint(values[0], 10, 63)
+		if parseErr != nil || version == 0 || strconv.FormatUint(version, 10) != values[0] {
+			return model.ErrInvalid
+		}
+		detail, err = pc.pu.GetForExport(c.Request().Context(), session(c), id, version)
+	} else {
+		detail, err = pc.pu.GetProjectByID(c.Request().Context(), session(c), id)
+	}
 	if err != nil {
 		return err
 	}
@@ -90,7 +102,7 @@ func (pc *projectController) DeleteProject(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var in model.VersionInput
+	var in model.DeleteProjectInput
 	if err := decode(c, &in); err != nil {
 		return err
 	}

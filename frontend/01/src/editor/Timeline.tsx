@@ -39,7 +39,6 @@ type DragGesture = {
   id: string;
   pointerId: number;
   startX: number;
-  startY: number;
   from: number;
   moved: boolean;
   trackLeft: number;
@@ -298,7 +297,6 @@ export function Timeline({
       id,
       pointerId: event.pointerId,
       startX: event.clientX,
-      startY: event.clientY,
       from,
       moved: false,
       trackLeft,
@@ -308,7 +306,7 @@ export function Timeline({
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
-  // クリップをポインターに追従させ、周囲をスライドさせる。画面端では横スクロールする。
+  // 判定距離を越えたらクリップの表示位置を入れ替える。画面端では横スクロールする。
   const moveDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const gesture = dragRef.current;
     if (
@@ -320,10 +318,7 @@ export function Timeline({
       return;
     if (
       !gesture.moved &&
-      Math.hypot(
-        event.clientX - gesture.startX,
-        event.clientY - gesture.startY,
-      ) < 8
+      Math.abs(event.clientX - gesture.startX) < 8
     )
       return;
     gesture.moved = true;
@@ -483,10 +478,10 @@ export function Timeline({
                   <div
                     key={clip.id}
                     data-clip-index={index}
-                    className={`relative isolate min-w-0 shrink-0 rounded-[4px] border-2 bg-[#e9ebef] ${selected === clip.id ? "z-[2] border-[#2563eb]" : "border-[#a1a7b0]"} ${preview?.id === clip.id ? "z-[8]! opacity-90 shadow-lg" : preview ? "motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out" : "transition-[opacity,border-color]"}`}
+                    className={`relative isolate min-w-0 shrink-0 rounded-[4px] border-2 bg-[#e9ebef] ${selected === clip.id ? "z-[2] border-[#2563eb]" : "border-[#a1a7b0]"} ${preview?.id === clip.id ? "z-[8]! opacity-90 shadow-lg" : preview ? "transition-none" : "transition-[opacity,border-color]"}`}
                     style={{
                       width: (durationUs / 1_000_000) * PX_PER_SECOND,
-                      // ドラッグ中のみ位置を変える。確定後は通常のDOM順で表示する。
+                      // ドラッグ中は入れ替え先に揃える。確定後は通常のDOM順で表示する。
                       transform: preview
                         ? `translateX(${offsetAt(index)}px)`
                         : undefined,

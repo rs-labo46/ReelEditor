@@ -87,7 +87,7 @@
 				
 				<option value="file15">reeleditor/model/user.go (100.0%)</option>
 				
-				<option value="file16">reeleditor/repository/project_repository.go (100.0%)</option>
+				<option value="file16">reeleditor/repository/project_repository.go (84.8%)</option>
 				
 				<option value="file17">reeleditor/repository/ratelimit_repository.go (100.0%)</option>
 				
@@ -239,7 +239,7 @@ type configController struct {
         config model.ConfigResponse
 }
 
-func NewConfigController(config model.ConfigResponse) IConfigController <span class="cov10" title="49">{
+func NewConfigController(config model.ConfigResponse) IConfigController <span class="cov10" title="53">{
         return &amp;configController{config: config}
 }</span>
 
@@ -271,53 +271,65 @@ type IProjectController interface {
 
 type projectController struct{ pu usecase.IProjectUsecase }
 
-func NewProjectController(pu usecase.IProjectUsecase) IProjectController <span class="cov7" title="37">{
+func NewProjectController(pu usecase.IProjectUsecase) IProjectController <span class="cov8" title="58">{
         return &amp;projectController{pu}
 }</span>
 
-func paramID(c echo.Context, key string) (uint64, error) <span class="cov10" title="134">{
+func paramID(c echo.Context, key string) (uint64, error) <span class="cov10" title="184">{
         raw := c.Param(key)
         id, err := strconv.ParseUint(raw, 10, 63)
         if err != nil || id == 0 || strconv.FormatUint(id, 10) != raw </span><span class="cov5" title="12">{
                 return 0, model.ErrInvalid
         }</span>
-        <span class="cov9" title="122">return id, nil</span>
+        <span class="cov9" title="172">return id, nil</span>
 }
 
-func (pc *projectController) GetAllProjects(c echo.Context) error <span class="cov5" title="10">{
+func (pc *projectController) GetAllProjects(c echo.Context) error <span class="cov4" title="10">{
         list, err := pc.pu.GetAllProjects(c.Request().Context(), session(c))
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov5" title="9">return c.JSON(http.StatusOK, list)</span>
+        <span class="cov4" title="9">return c.JSON(http.StatusOK, list)</span>
 }
 
-func (pc *projectController) GetProjectByID(c echo.Context) error <span class="cov5" title="10">{
+func (pc *projectController) GetProjectByID(c echo.Context) error <span class="cov7" title="45">{
         id, err := paramID(c, "projectId")
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov5" title="9">detail, err := pc.pu.GetProjectByID(c.Request().Context(), session(c), id)
-        if err != nil </span><span class="cov3" title="3">{
+        <span class="cov7" title="44">var detail model.ProjectDetail
+        if values, ok := c.QueryParams()["export_version"]; ok </span><span class="cov7" title="33">{
+                if len(values) != 1 </span><span class="cov2" title="2">{
+                        return model.ErrInvalid
+                }</span>
+                <span class="cov6" title="31">version, parseErr := strconv.ParseUint(values[0], 10, 63)
+                if parseErr != nil || version == 0 || strconv.FormatUint(version, 10) != values[0] </span><span class="cov5" title="13">{
+                        return model.ErrInvalid
+                }</span>
+                <span class="cov5" title="18">detail, err = pc.pu.GetForExport(c.Request().Context(), session(c), id, version)</span>
+        } else<span class="cov5" title="11"> {
+                detail, err = pc.pu.GetProjectByID(c.Request().Context(), session(c), id)
+        }</span>
+        <span class="cov6" title="29">if err != nil </span><span class="cov5" title="16">{
                 return err
         }</span>
-        <span class="cov4" title="6">return c.JSON(http.StatusOK, detail)</span>
+        <span class="cov5" title="13">return c.JSON(http.StatusOK, detail)</span>
 }
 
-func (pc *projectController) CreateProject(c echo.Context) error <span class="cov6" title="17">{
+func (pc *projectController) CreateProject(c echo.Context) error <span class="cov6" title="19">{
         var in model.CreateProjectInput
-        if err := decode(c, &amp;in); err != nil </span><span class="cov3" title="3">{
+        if err := decode(c, &amp;in); err != nil </span><span class="cov2" title="3">{
                 return err
         }</span>
-        <span class="cov5" title="14">p, created, err := pc.pu.CreateProject(c.Request().Context(), session(c), in)
-        if err != nil </span><span class="cov3" title="5">{
+        <span class="cov5" title="16">p, created, err := pc.pu.CreateProject(c.Request().Context(), session(c), in)
+        if err != nil </span><span class="cov4" title="6">{
                 return err
         }</span>
-        <span class="cov5" title="9">status := http.StatusOK
-        if created </span><span class="cov4" title="7">{
+        <span class="cov4" title="10">status := http.StatusOK
+        if created </span><span class="cov4" title="8">{
                 status = http.StatusCreated
         }</span>
-        <span class="cov5" title="9">return c.JSON(status, map[string]model.Project{"project": p})</span>
+        <span class="cov4" title="10">return c.JSON(status, map[string]model.Project{"project": p})</span>
 }
 
 func (pc *projectController) UpdateProject(c echo.Context) error <span class="cov4" title="8">{
@@ -330,25 +342,25 @@ func (pc *projectController) UpdateProject(c echo.Context) error <span class="co
                 return err
         }</span>
         <span class="cov4" title="6">p, err := pc.pu.UpdateProject(c.Request().Context(), session(c), id, in)
-        if err != nil </span><span class="cov3" title="3">{
+        if err != nil </span><span class="cov2" title="3">{
                 return err
         }</span>
-        <span class="cov3" title="3">return c.JSON(http.StatusOK, map[string]model.Project{"project": p})</span>
+        <span class="cov2" title="3">return c.JSON(http.StatusOK, map[string]model.Project{"project": p})</span>
 }
 
-func (pc *projectController) DeleteProject(c echo.Context) error <span class="cov5" title="11">{
+func (pc *projectController) DeleteProject(c echo.Context) error <span class="cov5" title="16">{
         id, err := paramID(c, "projectId")
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov5" title="10">var in model.VersionInput
-        if err := decode(c, &amp;in); err != nil </span><span class="cov1" title="1">{
+        <span class="cov5" title="15">var in model.DeleteProjectInput
+        if err := decode(c, &amp;in); err != nil </span><span class="cov2" title="2">{
                 return err
         }</span>
-        <span class="cov5" title="9">if err := pc.pu.DeleteProject(c.Request().Context(), session(c), id, in); err != nil </span><span class="cov3" title="5">{
+        <span class="cov5" title="13">if err := pc.pu.DeleteProject(c.Request().Context(), session(c), id, in); err != nil </span><span class="cov4" title="7">{
                 return err
         }</span>
-        <span class="cov3" title="4">return c.NoContent(http.StatusNoContent)</span>
+        <span class="cov4" title="6">return c.NoContent(http.StatusNoContent)</span>
 }
 </pre>
 		
@@ -368,49 +380,49 @@ import (
 
 type requestBody interface {
         model.LoginInput | model.SignupInput | model.CreateProjectInput |
-                model.RenameProjectInput | model.VersionInput | model.ReserveInput |
+                model.RenameProjectInput | model.VersionInput | model.DeleteProjectInput | model.ReserveInput |
                 model.EditInput
 }
 
 // 1つのJSONだけを受け取り、想定外のフィールドを拒否する。
-func decode[T requestBody](c echo.Context, in *T) error <span class="cov9" title="103">{
+func decode[T requestBody](c echo.Context, in *T) error <span class="cov9" title="113">{
         r := c.Request()
         typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
         if err != nil || typ != "application/json" </span><span class="cov4" title="9">{
                 return model.ErrInvalid
         }</span>
-        <span class="cov9" title="94">dec := json.NewDecoder(r.Body)
+        <span class="cov8" title="104">dec := json.NewDecoder(r.Body)
         dec.DisallowUnknownFields()
-        if dec.Decode(in) != nil || dec.Decode(&amp;struct{}{}) != io.EOF </span><span class="cov6" title="19">{
+        if dec.Decode(in) != nil || dec.Decode(&amp;struct{}{}) != io.EOF </span><span class="cov6" title="20">{
                 return model.ErrInvalid
         }</span>
-        <span class="cov8" title="75">return nil</span>
+        <span class="cov8" title="84">return nil</span>
 }
 
-func session(c echo.Context) model.Session <span class="cov9" title="102">{
+func session(c echo.Context) model.Session <span class="cov9" title="133">{
         s, _ := c.Get("session").(model.Session)
         return s
 }</span>
 
-func ErrorHandler(err error, c echo.Context) <span class="cov10" title="160">{
+func ErrorHandler(err error, c echo.Context) <span class="cov10" title="200">{
         if c.Response().Committed </span><span class="cov5" title="12">{
                 return
         }</span>
-        <span class="cov9" title="148">var app *model.AppError
+        <span class="cov9" title="188">var app *model.AppError
         var he *echo.HTTPError
         status := http.StatusInternalServerError
-        if errors.As(err, &amp;app) </span><span class="cov9" title="127">{
+        if errors.As(err, &amp;app) </span><span class="cov9" title="167">{
                 switch app.Code </span>{
-                case "INVALID_INPUT":<span class="cov6" title="22">
+                case "INVALID_INPUT":<span class="cov7" title="38">
                         status = 400</span>
-                case "AUTH_REQUIRED", "AUTH_FAILED":<span class="cov7" title="36">
+                case "AUTH_REQUIRED", "AUTH_FAILED":<span class="cov7" title="41">
                         status = 401</span>
-                case "CSRF_INVALID", "UPLOAD_FORBIDDEN", "READ_FORBIDDEN":<span class="cov6" title="17">
+                case "CSRF_INVALID", "UPLOAD_FORBIDDEN", "READ_FORBIDDEN":<span class="cov5" title="18">
                         status = 403</span>
-                case "NOT_FOUND":<span class="cov6" title="17">
+                case "NOT_FOUND":<span class="cov6" title="25">
                         status = 404</span>
                 case "EMAIL_USED", "PROJECT_LIMIT", "VERSION_CONFLICT", "PROJECT_NOT_EMPTY", "IDEMPOTENCY_CONFLICT",
-                        "SOURCE_LIMIT", "SOURCE_IN_USE", "ALREADY_UPLOADED":<span class="cov6" title="22">
+                        "SOURCE_LIMIT", "SOURCE_IN_USE", "ALREADY_UPLOADED", "EXPORT_NOT_READY":<span class="cov6" title="31">
                         status = 409</span>
                 case "SOURCE_TOO_LARGE":<span class="cov2" title="2">
                         status = 413</span>
@@ -418,10 +430,10 @@ func ErrorHandler(err error, c echo.Context) <span class="cov10" title="160">{
                         status = 415</span>
                 case "RATE_LIMITED":<span class="cov4" title="6">
                         status = 429</span>
-                case "UNAVAILABLE":<span class="cov2" title="3">
+                case "UNAVAILABLE":<span class="cov3" title="4">
                         status = 503</span>
                 }
-        } else<span class="cov6" title="21"> if errors.As(err, &amp;he) &amp;&amp; he.Code &gt;= 400 &amp;&amp; he.Code &lt; 500 </span><span class="cov6" title="18">{
+        } else<span class="cov6" title="21"> if errors.As(err, &amp;he) &amp;&amp; he.Code &gt;= 400 &amp;&amp; he.Code &lt; 500 </span><span class="cov5" title="18">{
                 status = he.Code
                 app = model.ErrInvalid
                 if status == 404 </span><span class="cov5" title="12">{
@@ -430,11 +442,11 @@ func ErrorHandler(err error, c echo.Context) <span class="cov10" title="160">{
         } else<span class="cov2" title="3"> {
                 app = model.ErrUnavailable
         }</span>
-        <span class="cov9" title="148">id := c.Response().Header().Get("X-Request-ID")
-        if status &gt;= 500 </span><span class="cov4" title="6">{
+        <span class="cov9" title="188">id := c.Response().Header().Get("X-Request-ID")
+        if status &gt;= 500 </span><span class="cov4" title="7">{
                 c.Logger().Errorf("request_id=%s route=%s error_type=%T", id, c.Path(), err)
         }</span>
-        <span class="cov9" title="148">_ = c.JSON(status, model.ErrorResponse{
+        <span class="cov9" title="188">_ = c.JSON(status, model.ErrorResponse{
                 Code:      app.Code,
                 Message:   app.Message,
                 RequestID: id,
@@ -469,33 +481,33 @@ type sourceController struct{ su usecase.ISourceUsecase }
 
 func NewSourceController(su usecase.ISourceUsecase) ISourceController <span class="cov10" title="36">{ return &amp;sourceController{su} }</span>
 
-func sourceIDs(c echo.Context) (uint64, uint64, error) <span class="cov9" title="30">{
+func sourceIDs(c echo.Context) (uint64, uint64, error) <span class="cov9" title="32">{
         pid, err := paramID(c, "projectId")
         if err != nil </span><span class="cov1" title="1">{
                 return 0, 0, err
         }</span>
-        <span class="cov9" title="29">id, err := paramID(c, "sourceId")
+        <span class="cov9" title="31">id, err := paramID(c, "sourceId")
         return pid, id, err</span>
 }
 
-func (sc *sourceController) Reserve(c echo.Context) error <span class="cov7" title="16">{
+func (sc *sourceController) Reserve(c echo.Context) error <span class="cov8" title="18">{
         pid, err := paramID(c, "projectId")
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov7" title="15">var in model.ReserveInput
+        <span class="cov8" title="17">var in model.ReserveInput
         if err := decode(c, &amp;in); err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov7" title="14">result, created, err := sc.su.Reserve(c.Request().Context(), session(c), pid, in)
+        <span class="cov7" title="16">result, created, err := sc.su.Reserve(c.Request().Context(), session(c), pid, in)
         if err != nil </span><span class="cov4" title="4">{
                 return err
         }</span>
-        <span class="cov6" title="10">status := http.StatusOK
-        if created </span><span class="cov6" title="8">{
+        <span class="cov7" title="12">status := http.StatusOK
+        if created </span><span class="cov6" title="10">{
                 status = http.StatusCreated
         }</span>
-        <span class="cov6" title="10">return c.JSON(status, result)</span>
+        <span class="cov7" title="12">return c.JSON(status, result)</span>
 }
 
 func (sc *sourceController) GetSource(c echo.Context) error <span class="cov5" title="7">{
@@ -510,44 +522,44 @@ func (sc *sourceController) GetSource(c echo.Context) error <span class="cov5" t
         <span class="cov1" title="1">return c.JSON(http.StatusOK, map[string]model.Source{"source": src})</span>
 }
 
-func (sc *sourceController) Complete(c echo.Context) error <span class="cov5" title="7">{
+func (sc *sourceController) Complete(c echo.Context) error <span class="cov6" title="8">{
         pid, id, err := sourceIDs(c)
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov5" title="6">src, err := sc.su.Complete(c.Request().Context(), session(c), pid, id)
+        <span class="cov5" title="7">src, err := sc.su.Complete(c.Request().Context(), session(c), pid, id)
         if err != nil </span><span class="cov2" title="2">{
                 return err
         }</span>
-        <span class="cov4" title="4">return c.JSON(http.StatusOK, map[string]model.Source{"source": src})</span>
+        <span class="cov5" title="5">return c.JSON(http.StatusOK, map[string]model.Source{"source": src})</span>
 }
 
-func (sc *sourceController) ReadURL(c echo.Context) error <span class="cov5" title="6">{
+func (sc *sourceController) ReadURL(c echo.Context) error <span class="cov5" title="7">{
         pid, id, err := sourceIDs(c)
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov5" title="5">link, err := sc.su.ReadURL(c.Request().Context(), session(c), pid, id)
+        <span class="cov5" title="6">link, err := sc.su.ReadURL(c.Request().Context(), session(c), pid, id)
         if err != nil </span><span class="cov3" title="3">{
                 return err
         }</span>
-        <span class="cov2" title="2">return c.JSON(http.StatusOK, link)</span>
+        <span class="cov3" title="3">return c.JSON(http.StatusOK, link)</span>
 }
 
-func (sc *sourceController) SaveEdit(c echo.Context) error <span class="cov6" title="10">{
+func (sc *sourceController) SaveEdit(c echo.Context) error <span class="cov7" title="11">{
         pid, err := paramID(c, "projectId")
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov6" title="9">var in model.EditInput
+        <span class="cov6" title="10">var in model.EditInput
         if err := decode(c, &amp;in); err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov6" title="8">out, err := sc.su.SaveEdit(c.Request().Context(), session(c), pid, in)
+        <span class="cov6" title="9">out, err := sc.su.SaveEdit(c.Request().Context(), session(c), pid, in)
         if err != nil </span><span class="cov5" title="5">{
                 return err
         }</span>
-        <span class="cov3" title="3">return c.JSON(http.StatusOK, out)</span>
+        <span class="cov4" title="4">return c.JSON(http.StatusOK, out)</span>
 }
 
 func (sc *sourceController) DeleteSource(c echo.Context) error <span class="cov6" title="10">{
@@ -566,31 +578,31 @@ func (sc *sourceController) DeleteSource(c echo.Context) error <span class="cov6
         <span class="cov5" title="5">return c.JSON(http.StatusAccepted, map[string]string{"status": "deleting", "version": strconv.FormatUint(version, 10)})</span>
 }
 
-func (sc *sourceController) Upload(c echo.Context) error <span class="cov7" title="13">{
+func (sc *sourceController) Upload(c echo.Context) error <span class="cov7" title="15">{
         id, err := paramID(c, "sourceId")
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov7" title="12">r := c.Request()
+        <span class="cov7" title="14">r := c.Request()
         if r.Header.Get("Content-Type") != "video/mp4" </span><span class="cov2" title="2">{
                 return model.ErrMedia
         }</span>
-        <span class="cov6" title="10">if r.ContentLength &gt; model.MaxSourceBytes </span><span class="cov1" title="1">{
+        <span class="cov7" title="12">if r.ContentLength &gt; model.MaxSourceBytes </span><span class="cov1" title="1">{
                 return model.ErrTooLarge
         }</span>
-        <span class="cov6" title="9">if err := sc.su.Upload(r.Context(), id, c.QueryParam("token"), r.Body); err != nil </span><span class="cov5" title="6">{
+        <span class="cov7" title="11">if err := sc.su.Upload(r.Context(), id, c.QueryParam("token"), r.Body); err != nil </span><span class="cov5" title="7">{
                 return err
         }</span>
-        <span class="cov3" title="3">return c.NoContent(http.StatusOK)</span>
+        <span class="cov4" title="4">return c.NoContent(http.StatusOK)</span>
 }
 
-func (sc *sourceController) Read(c echo.Context) error <span class="cov5" title="7">{
+func (sc *sourceController) Read(c echo.Context) error <span class="cov6" title="8">{
         id, err := paramID(c, "sourceId")
         if err != nil </span><span class="cov1" title="1">{
                 return err
         }</span>
-        <span class="cov5" title="6">data, err := sc.su.Read(c.Request().Context(), id, c.QueryParam("token"))
-        if err != nil </span><span class="cov4" title="4">{
+        <span class="cov5" title="7">data, err := sc.su.Read(c.Request().Context(), id, c.QueryParam("token"))
+        if err != nil </span><span class="cov5" title="5">{
                 return err
         }</span>
         <span class="cov2" title="2">c.Response().Header().Set("Content-Disposition", "attachment; filename=source.mp4")
@@ -631,7 +643,7 @@ type userController struct {
 func NewUserController(
         uu usecase.IUserUsecase,
         production bool,
-) IUserController <span class="cov10" title="51">{
+) IUserController <span class="cov10" title="55">{
 
         return &amp;userController{
                 uu:         uu,
@@ -640,14 +652,14 @@ func NewUserController(
 }</span>
 
 // CSRF Tokenを取得する。
-func (uc *userController) CsrfToken(c echo.Context) error <span class="cov9" title="46">{
+func (uc *userController) CsrfToken(c echo.Context) error <span class="cov9" title="50">{
 
         token, ok := c.Get("csrf").(string)
         if !ok || token == "" </span><span class="cov4" title="4">{
                 return model.ErrUnavailable
         }</span>
 
-        <span class="cov9" title="42">c.Response().Header().Set("Cache-Control", "no-store")
+        <span class="cov9" title="46">c.Response().Header().Set("Cache-Control", "no-store")
 
         return c.JSON(http.StatusOK, map[string]string{
                 "csrf_token": token,
@@ -883,33 +895,33 @@ func ComposeURL() string <span class="cov3" title="3">{
         return u.String()
 }</span>
 
-func NewDB(dsn string) (*gorm.DB, error) <span class="cov9" title="26">{
-        return newDB(dsn, func(dsn string) (*gorm.DB, error) </span><span class="cov9" title="26">{
+func NewDB(dsn string) (*gorm.DB, error) <span class="cov9" title="28">{
+        return newDB(dsn, func(dsn string) (*gorm.DB, error) </span><span class="cov9" title="28">{
                 return gorm.Open(postgres.Open(dsn), &amp;gorm.Config{TranslateError: true, Logger: logger.Default.LogMode(logger.Silent)})
         }</span>)
 }
 
 // 接続処理を分離し、接続失敗や無効な接続プールを検証できるようにする。
-func newDB(dsn string, open func(string) (*gorm.DB, error)) (*gorm.DB, error) <span class="cov10" title="28">{
+func newDB(dsn string, open func(string) (*gorm.DB, error)) (*gorm.DB, error) <span class="cov10" title="30">{
         if dsn == "" </span><span class="cov1" title="1">{
                 dsn = ComposeURL()
         }</span>
-        <span class="cov10" title="28">conn, err := open(dsn)
+        <span class="cov10" title="30">conn, err := open(dsn)
         if err != nil </span><span class="cov5" title="5">{
                 return nil, err
         }</span>
-        <span class="cov9" title="23">sqlDB, err := conn.DB()
+        <span class="cov9" title="25">sqlDB, err := conn.DB()
         if err != nil </span><span class="cov1" title="1">{
                 return nil, err
         }</span>
-        <span class="cov9" title="22">sqlDB.SetMaxOpenConns(15)
+        <span class="cov9" title="24">sqlDB.SetMaxOpenConns(15)
         sqlDB.SetMaxIdleConns(5)
         sqlDB.SetConnMaxLifetime(30 * time.Minute)
         return conn, nil</span>
 }
 
-func CloseDB(conn *gorm.DB) <span class="cov9" title="22">{
-        if sqlDB, err := conn.DB(); err == nil </span><span class="cov9" title="22">{
+func CloseDB(conn *gorm.DB) <span class="cov9" title="24">{
+        if sqlDB, err := conn.DB(); err == nil </span><span class="cov9" title="24">{
                 _ = sqlDB.Close()
         }</span>
 }
@@ -923,7 +935,7 @@ import (
         "gorm.io/gorm"
 )
 
-func Migrate(conn *gorm.DB) error <span class="cov10" title="10">{
+func Migrate(conn *gorm.DB) error <span class="cov10" title="11">{
         return conn.AutoMigrate(
                 &amp;model.User{}, &amp;model.RefreshToken{}, &amp;model.RateLimit{},
                 &amp;model.Project{}, &amp;model.Source{}, &amp;model.SourceFile{}, &amp;model.Clip{},
@@ -1068,7 +1080,7 @@ func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) 
         // ConfigController
         configController := controller.NewConfigController(
                 model.ConfigResponse{
-                        Stage:         4,
+                        Stage:         5,
                         MinPassword:   validator.MinPassword,
                         StorageOrigin: c.Origin,
                         Saves:         true,
@@ -1191,13 +1203,13 @@ import (
 const csrfCookieName = "_csrf"
 
 // 信頼済みOriginを確認し、更新のリクエストではCookieとHeaderを照合する。
-func CSRF(origin string, production bool) echo.MiddlewareFunc <span class="cov8" title="71">{
+func CSRF(origin string, production bool) echo.MiddlewareFunc <span class="cov8" title="75">{
         return csrfWithRandom(origin, production, rand.Read)
 }</span>
 
-func csrfWithRandom(origin string, production bool, read func([]byte) (int, error)) echo.MiddlewareFunc <span class="cov8" title="72">{
-        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov10" title="212">{
-                return func(c echo.Context) error </span><span class="cov9" title="211">{
+func csrfWithRandom(origin string, production bool, read func([]byte) (int, error)) echo.MiddlewareFunc <span class="cov8" title="76">{
+        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov10" title="252">{
+                return func(c echo.Context) error </span><span class="cov9" title="251">{
                         req := c.Request()
                         origins := req.Header.Values("Origin")
                         sites := req.Header.Values("Sec-Fetch-Site")
@@ -1206,67 +1218,67 @@ func csrfWithRandom(origin string, production bool, read func([]byte) (int, erro
                         }</span>
 
                         // 許可していないOriginと、Originなしの別サイトからの通信を拒否する。
-                        <span class="cov9" title="209">from := req.Header.Get("Origin")
+                        <span class="cov9" title="249">from := req.Header.Get("Origin")
                         site := req.Header.Get("Sec-Fetch-Site")
                         if (from != "" &amp;&amp; from != origin) ||
                                 (from == "" &amp;&amp; (site == "cross-site" || site == "same-site")) </span><span class="cov2" title="3">{
                                 return model.ErrCSRF
                         }</span>
 
-                        <span class="cov9" title="206">token := getCSRFToken(req)
+                        <span class="cov9" title="246">token := getCSRFToken(req)
 
                         // CSRF取得APIでは、必要な場合だけ新しいTokenを生成する。
-                        if req.Method == http.MethodGet &amp;&amp; req.URL.Path == "/api/csrf" </span><span class="cov7" title="45">{
-                                if token == "" </span><span class="cov7" title="43">{
+                        if req.Method == http.MethodGet &amp;&amp; req.URL.Path == "/api/csrf" </span><span class="cov7" title="49">{
+                                if token == "" </span><span class="cov7" title="47">{
                                         data := make([]byte, 32)
                                         if _, err := read(data); err != nil </span><span class="cov1" title="1">{
                                                 return model.ErrUnavailable
                                         }</span>
-                                        <span class="cov7" title="42">token = base64.RawURLEncoding.EncodeToString(data)</span>
+                                        <span class="cov7" title="46">token = base64.RawURLEncoding.EncodeToString(data)</span>
                                 }
-                                <span class="cov7" title="44">setCSRFCookie(c, token, production)
+                                <span class="cov7" title="48">setCSRFCookie(c, token, production)
                                 c.Set("csrf", token)
                                 return next(c)</span>
                         }
 
                         // 読み取り専用のHTTPメソッドはToken照合を省略。
-                        <span class="cov9" title="161">switch req.Method </span>{
-                        case http.MethodGet, http.MethodHead, http.MethodOptions:<span class="cov7" title="43">
+                        <span class="cov9" title="197">switch req.Method </span>{
+                        case http.MethodGet, http.MethodHead, http.MethodOptions:<span class="cov7" title="67">
                                 return next(c)</span>
                         }
 
                         // Sec-Fetch-Siteがなくても、更新系ではToken照合を必須とする。
-                        <span class="cov9" title="118">headers := req.Header.Values("X-CSRF-Token")
+                        <span class="cov8" title="130">headers := req.Header.Values("X-CSRF-Token")
                         if token == "" || len(headers) != 1 || len(headers[0]) != 43 ||
-                                subtle.ConstantTimeCompare([]byte(token), []byte(headers[0])) != 1 </span><span class="cov5" title="19">{
+                                subtle.ConstantTimeCompare([]byte(token), []byte(headers[0])) != 1 </span><span class="cov5" title="20">{
                                 return model.ErrCSRF
                         }</span>
 
-                        <span class="cov8" title="99">return next(c)</span>
+                        <span class="cov8" title="110">return next(c)</span>
                 }
         }
 }
 
 // 同名Cookieの重複や不正な形式のTokenを受け入れない。
-func getCSRFToken(req *http.Request) string <span class="cov9" title="206">{
+func getCSRFToken(req *http.Request) string <span class="cov9" title="246">{
         cookies := req.CookiesNamed(csrfCookieName)
-        if len(cookies) != 1 </span><span class="cov8" title="93">{
+        if len(cookies) != 1 </span><span class="cov8" title="122">{
                 return ""
         }</span>
 
-        <span class="cov8" title="113">token := cookies[0].Value
+        <span class="cov8" title="124">token := cookies[0].Value
         if len(token) != 43 </span><span class="cov1" title="1">{
                 return ""
         }</span>
-        <span class="cov8" title="112">data, err := base64.RawURLEncoding.Strict().DecodeString(token)
+        <span class="cov8" title="123">data, err := base64.RawURLEncoding.Strict().DecodeString(token)
         if err != nil || len(data) != 32 </span><span class="cov1" title="1">{
                 return ""
         }</span>
-        <span class="cov8" title="111">return token</span>
+        <span class="cov8" title="122">return token</span>
 }
 
 // CSRF Cookieの設定を開発環境・本番環境で切り替え。
-func setCSRFCookie(c echo.Context, token string, production bool) <span class="cov7" title="44">{
+func setCSRFCookie(c echo.Context, token string, production bool) <span class="cov7" title="48">{
         cookie := new(http.Cookie)
         cookie.Name = csrfCookieName
         cookie.Value = token
@@ -1276,11 +1288,11 @@ func setCSRFCookie(c echo.Context, token string, production bool) <span class="c
         if production </span><span class="cov2" title="2">{
                 cookie.Secure = true
                 cookie.SameSite = http.SameSiteNoneMode
-        }</span> else<span class="cov7" title="42"> {
+        }</span> else<span class="cov7" title="46"> {
                 cookie.Secure = false
                 cookie.SameSite = http.SameSiteLaxMode
         }</span>
-        <span class="cov7" title="44">c.SetCookie(cookie)</span>
+        <span class="cov7" title="48">c.SetCookie(cookie)</span>
 }
 </pre>
 		
@@ -1295,12 +1307,12 @@ import (
 // 動画の送受信と検査が同時にメモリを使い過ぎないよう、1プロセスの実行数を絞る。
 func MediaLimit(max int) echo.MiddlewareFunc <span class="cov10" title="29">{
         slots := make(chan struct{}, max)
-        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov9" title="24">{
-                return func(c echo.Context) error </span><span class="cov9" title="21">{
+        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov9" title="28">{
+                return func(c echo.Context) error </span><span class="cov9" title="25">{
                         select </span>{
-                        case slots &lt;- struct{}{}:<span class="cov9" title="20">
-                                defer func() </span><span class="cov9" title="20">{ &lt;-slots }</span>()
-                                <span class="cov9" title="20">return next(c)</span>
+                        case slots &lt;- struct{}{}:<span class="cov9" title="24">
+                                defer func() </span><span class="cov9" title="24">{ &lt;-slots }</span>()
+                                <span class="cov9" title="24">return next(c)</span>
                         default:<span class="cov1" title="1">
                                 c.Response().Header().Set("Retry-After", "3")
                                 return model.ErrLimited</span>
@@ -1335,35 +1347,35 @@ type RateLimitMiddleware struct {
         ru usecase.IRateLimitUsecase
 }
 
-func NewRateLimitMiddleware(ru usecase.IRateLimitUsecase) *RateLimitMiddleware <span class="cov7" title="54">{
+func NewRateLimitMiddleware(ru usecase.IRateLimitUsecase) *RateLimitMiddleware <span class="cov7" title="58">{
         return &amp;RateLimitMiddleware{ru: ru}
 }</span>
 
 // 会員登録のアクセス回数を制限する。
-func (m *RateLimitMiddleware) SignupLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov7" title="49">{
+func (m *RateLimitMiddleware) SignupLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov7" title="53">{
         return m.authLimiter("signup", limit, period)
 }</span>
 
 // ログインのアクセス回数を制限する。
-func (m *RateLimitMiddleware) LoginLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov7" title="54">{
+func (m *RateLimitMiddleware) LoginLimiter(limit int, period time.Duration) echo.MiddlewareFunc <span class="cov7" title="58">{
         return m.authLimiter("login", limit, period)
 }</span>
 
 // Refreshなど、IP単位のアクセス回数を制限する。
-func (m *RateLimitMiddleware) IPLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov9" title="199">{
-        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov9" title="241">{
-                return func(c echo.Context) error </span><span class="cov9" title="233">{
+func (m *RateLimitMiddleware) IPLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov9" title="211">{
+        return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov9" title="289">{
+                return func(c echo.Context) error </span><span class="cov9" title="281">{
                         ip := usecase.RateLimitIPKey(c.RealIP())
                         if err := m.check(c, action, ip, limit, period); err != nil </span><span class="cov3" title="5">{
                                 return err
                         }</span>
-                        <span class="cov9" title="228">return next(c)</span>
+                        <span class="cov9" title="276">return next(c)</span>
                 }
         }
 }
 
 // 会員登録とログインはIP・メールアドレスの両方で制限。
-func (m *RateLimitMiddleware) authLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov8" title="103">{
+func (m *RateLimitMiddleware) authLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc <span class="cov8" title="111">{
         return func(next echo.HandlerFunc) echo.HandlerFunc </span><span class="cov5" title="18">{
                 return func(c echo.Context) error </span><span class="cov5" title="14">{
                         // 不正なBodyを送るリクエストもIP単位の集計対象。
@@ -1372,7 +1384,7 @@ func (m *RateLimitMiddleware) authLimiter(action string, limit int, period time.
                                 return err
                         }</span>
 
-                        <span class="cov5" title="12">email, err := extractEmailFromJSONBody(c)
+                        <span class="cov4" title="12">email, err := extractEmailFromJSONBody(c)
                         if err != nil </span><span class="cov2" title="2">{
                                 return err
                         }</span>
@@ -1388,13 +1400,13 @@ func (m *RateLimitMiddleware) authLimiter(action string, limit int, period time.
 }
 
 // アクセスの許可判定はUsecase、エラーのJSON化は共通ErrorHandlerに委譲する。
-func (m *RateLimitMiddleware) check(c echo.Context, action, key string, limit int, period time.Duration) error <span class="cov10" title="257">{
+func (m *RateLimitMiddleware) check(c echo.Context, action, key string, limit int, period time.Duration) error <span class="cov10" title="305">{
         retry, err := m.ru.Allow(c.Request().Context(), action, key, limit, period)
         writeRateLimitHeaders(c, retry)
         return err
 }</span>
 
-func writeRateLimitHeaders(c echo.Context, retry int) <span class="cov10" title="257">{
+func writeRateLimitHeaders(c echo.Context, retry int) <span class="cov10" title="305">{
         if retry &gt; 0 </span><span class="cov4" title="8">{
                 c.Response().Header().Set("Retry-After", strconv.Itoa(retry))
         }</span>
@@ -1433,7 +1445,7 @@ func extractEmailFromJSONBody(c echo.Context) (string, error) <span class="cov5"
                 return "", model.ErrInvalid
         }</span>
 
-        <span class="cov5" title="12">email := strings.ToLower(strings.TrimSpace(payload.Email))
+        <span class="cov4" title="12">email := strings.ToLower(strings.TrimSpace(payload.Email))
         if email == "" || len(email) &gt; 254 </span><span class="cov2" title="2">{
                 return "", model.ErrInvalid
         }</span>
@@ -1458,14 +1470,14 @@ type TokenVersionMiddleware struct {
         uu usecase.IUserUsecase
 }
 
-func NewTokenVersionMiddleware(uu usecase.IUserUsecase) *TokenVersionMiddleware <span class="cov8" title="62">{
+func NewTokenVersionMiddleware(uu usecase.IUserUsecase) *TokenVersionMiddleware <span class="cov8" title="66">{
         return &amp;TokenVersionMiddleware{uu: uu}
 }</span>
 
 // 署名検証済みJWTとDBの認証状態を照合する。
 // Routerでは必ずJWTの署名検証Middlewareの後に接続。
-func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="146">{
-        return func(c echo.Context) error </span><span class="cov9" title="114">{
+func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="182">{
+        return func(c echo.Context) error </span><span class="cov9" title="146">{
                 // JWT MiddlewareがContextに格納したTokenを取得。
                 user := c.Get("user")
                 token, ok := user.(*jwt.Token)
@@ -1474,17 +1486,17 @@ func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <
                 }</span>
 
                 // AccessToken専用のClaimsに型アサーションする。
-                <span class="cov9" title="111">claims, ok := token.Claims.(*usecase.AccessClaims)
+                <span class="cov9" title="143">claims, ok := token.Claims.(*usecase.AccessClaims)
                 if !ok || claims == nil </span><span class="cov2" title="2">{
                         return model.ErrAuth
                 }</span>
 
                 // 発行元と必須の時刻情報を確認。
-                <span class="cov9" title="109">if claims.Issuer != "reeleditor" || claims.ExpiresAt == nil || claims.IssuedAt == nil </span><span class="cov3" title="5">{
+                <span class="cov9" title="141">if claims.Issuer != "reeleditor" || claims.ExpiresAt == nil || claims.IssuedAt == nil </span><span class="cov3" title="5">{
                         return model.ErrAuth
                 }</span>
                 // v5ではClaims.Valid()ではなくValidatorで時刻情報を検証する。
-                <span class="cov9" title="104">validator := jwt.NewValidator(
+                <span class="cov9" title="136">validator := jwt.NewValidator(
                         jwt.WithIssuer("reeleditor"),
                         jwt.WithExpirationRequired(),
                         jwt.WithIssuedAt(),
@@ -1494,24 +1506,24 @@ func (m *TokenVersionMiddleware) Check(next echo.HandlerFunc) echo.HandlerFunc <
                 }</span>
 
                 // SubjectからユーザーIDを取得する。PostgreSQL bigintの範囲に制限する。
-                <span class="cov9" title="102">userID, err := strconv.ParseUint(claims.Subject, 10, 63)
+                <span class="cov9" title="134">userID, err := strconv.ParseUint(claims.Subject, 10, 63)
                 if err != nil || userID == 0 </span><span class="cov2" title="2">{
                         return model.ErrAuth
                 }</span>
 
-                <span class="cov9" title="100">session := model.Session{
+                <span class="cov9" title="132">session := model.Session{
                         UserID:  userID,
                         Version: claims.Version,
                 }
 
                 // DBのTokenVersionとユーザーの状態をUsecaseで確認。
                 profile, err := m.uu.ValidateTokenVersion(c.Request().Context(), session)
-                if err != nil </span><span class="cov3" title="5">{
+                if err != nil </span><span class="cov4" title="7">{
                         return err
                 }</span>
 
                 // 検証済みの認証情報をControllerへ渡す。
-                <span class="cov9" title="95">c.Set("session", session)
+                <span class="cov9" title="125">c.Set("session", session)
                 c.Set("profile", profile)
 
                 return next(c)</span>
@@ -1615,7 +1627,7 @@ type Session struct {
         Version uint64
 }
 
-func (u User) Response() UserResponse <span class="cov10" title="78">{ return UserResponse{u.ID, u.Name, u.Email} }</span>
+func (u User) Response() UserResponse <span class="cov10" title="106">{ return UserResponse{u.ID, u.Name, u.Email} }</span>
 </pre>
 		
 		<pre class="file" id="file16" style="display: none">package repository
@@ -1627,6 +1639,7 @@ import (
         "reeleditor/model"
 
         "gorm.io/gorm"
+        "gorm.io/gorm/clause"
 )
 
 type IProjectRepository interface {
@@ -1640,31 +1653,31 @@ type IProjectRepository interface {
 
 type projectRepository struct{ db *gorm.DB }
 
-func NewProjectRepository(db *gorm.DB) IProjectRepository <span class="cov5" title="7">{ return &amp;projectRepository{db} }</span>
+func NewProjectRepository(db *gorm.DB) IProjectRepository <span class="cov5" title="8">{ return &amp;projectRepository{db} }</span>
 
-func (pr *projectRepository) GetAllProjects(ctx context.Context, userID uint64) ([]model.Project, error) <span class="cov7" title="22">{
+func (pr *projectRepository) GetAllProjects(ctx context.Context, userID uint64) ([]model.Project, error) <span class="cov7" title="26">{
         list := make([]model.Project, 0)
         err := conn(ctx, pr.db).Where("user_id = ? AND removed_at IS NULL", userID).Order("id").Find(&amp;list).Error
         return list, err
 }</span>
 
-func (pr *projectRepository) GetProjectByID(ctx context.Context, userID, id uint64) (model.Project, error) <span class="cov10" title="64">{
+func (pr *projectRepository) GetProjectByID(ctx context.Context, userID, id uint64) (model.Project, error) <span class="cov10" title="91">{
         var p model.Project
         err := conn(ctx, pr.db).Where("user_id = ? AND id = ? AND removed_at IS NULL", userID, id).First(&amp;p).Error
         return p, findError(err)
 }</span>
 
-func (pr *projectRepository) GetByKey(ctx context.Context, userID uint64, key string) (model.Project, error) <span class="cov7" title="18">{
+func (pr *projectRepository) GetByKey(ctx context.Context, userID uint64, key string) (model.Project, error) <span class="cov7" title="25">{
         var p model.Project
         err := conn(ctx, pr.db).Where("user_id = ? AND create_key = ?", userID, key).First(&amp;p).Error
         return p, findError(err)
 }</span>
 
-func (pr *projectRepository) CreateProject(ctx context.Context, p *model.Project) error <span class="cov6" title="13">{
+func (pr *projectRepository) CreateProject(ctx context.Context, p *model.Project) error <span class="cov6" title="17">{
         return conn(ctx, pr.db).Create(p).Error
 }</span>
 
-func (pr *projectRepository) UpdateProject(ctx context.Context, p *model.Project) error <span class="cov7" title="20">{
+func (pr *projectRepository) UpdateProject(ctx context.Context, p *model.Project) error <span class="cov7" title="24">{
         // Selectで0件への更新も保存する。
         result := conn(ctx, pr.db).Model(&amp;model.Project{}).
                 Where("id = ? AND user_id = ? AND removed_at IS NULL", p.ID, p.UserID).
@@ -1672,18 +1685,41 @@ func (pr *projectRepository) UpdateProject(ctx context.Context, p *model.Project
         if result.Error != nil </span><span class="cov2" title="2">{
                 return result.Error
         }</span>
-        <span class="cov7" title="18">if result.RowsAffected != 1 </span><span class="cov2" title="2">{
+        <span class="cov7" title="22">if result.RowsAffected != 1 </span><span class="cov2" title="2">{
                 return model.ErrNotFound
         }</span>
-        <span class="cov7" title="16">return nil</span>
+        <span class="cov6" title="20">return nil</span>
 }
 
-func (pr *projectRepository) DeleteProject(ctx context.Context, p model.Project) error <span class="cov4" title="4">{
+func (pr *projectRepository) DeleteProject(ctx context.Context, p model.Project) error <span class="cov4" title="7">{
         // 削除後も同じキーの再送で復活させない。表示名は消去する。
         now := time.Now().UTC()
-        return conn(ctx, pr.db).Model(&amp;model.Project{}).Where("id = ? AND user_id = ?", p.ID, p.UserID).
-                Select("RemovedAt", "Name", "InitialName").Updates(model.Project{RemovedAt: &amp;now, Name: "-", InitialName: "-"}).Error
-}</span>
+        return conn(ctx, pr.db).Transaction(func(db *gorm.DB) error </span><span class="cov4" title="7">{
+                // 所有者・版番号・未削除を再確認してから、関連データを同じTransactionで消す。
+                result := db.Model(&amp;model.Project{}).Where("id = ? AND user_id = ? AND version = ? AND removed_at IS NULL", p.ID, p.UserID, p.Version).
+                        Select("RemovedAt", "Name", "InitialName", "SourceCount", "ClipCount").Updates(model.Project{RemovedAt: &amp;now, Name: "-", InitialName: "-"})
+                if result.Error != nil </span><span class="cov0" title="0">{
+                        return result.Error
+                }</span>
+                <span class="cov4" title="7">if result.RowsAffected != 1 </span><span class="cov0" title="0">{
+                        return model.ErrNotFound
+                }</span>
+                <span class="cov4" title="7">if err := db.Where("project_id = ?", p.ID).Delete(&amp;model.Clip{}).Error; err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                // 回収済み・検査前の素材も対象にする。動画本体をメモリに読み込まない。
+                <span class="cov4" title="7">var sourceIDs []uint64
+                if err := db.Model(&amp;model.Source{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("project_id = ?", p.ID).Order("id").Pluck("id", &amp;sourceIDs).Error; err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov4" title="7">if len(sourceIDs) &gt; 0 </span><span class="cov3" title="4">{
+                        if err := db.Where("source_id IN ?", sourceIDs).Delete(&amp;model.SourceFile{}).Error; err != nil </span><span class="cov0" title="0">{
+                                return err
+                        }</span>
+                }
+                <span class="cov4" title="7">return db.Where("project_id = ?", p.ID).Delete(&amp;model.Source{}).Error</span>
+        })
+}
 </pre>
 		
 		<pre class="file" id="file17" style="display: none">package repository
@@ -1706,7 +1742,7 @@ type rateLimitRepository struct{ db *gorm.DB }
 
 func NewRateLimitRepository(db *gorm.DB) IRateLimitRepository <span class="cov3" title="5">{ return &amp;rateLimitRepository{db} }</span>
 
-func (rr *rateLimitRepository) Hit(ctx context.Context, key string, until time.Time) (int, error) <span class="cov10" title="126">{
+func (rr *rateLimitRepository) Hit(ctx context.Context, key string, until time.Time) (int, error) <span class="cov10" title="166">{
         var hits int
         err := conn(ctx, rr.db).Raw(`INSERT INTO rate_limits (key, hits, expires_at)
  VALUES (?, 1, ?) ON CONFLICT (key) DO UPDATE
@@ -1804,61 +1840,61 @@ type ISourceRepository interface {
 
 type sourceRepository struct{ db *gorm.DB }
 
-func NewSourceRepository(db *gorm.DB) ISourceRepository <span class="cov6" title="6">{ return &amp;sourceRepository{db} }</span>
+func NewSourceRepository(db *gorm.DB) ISourceRepository <span class="cov6" title="7">{ return &amp;sourceRepository{db} }</span>
 
-func (sr *sourceRepository) GetSources(ctx context.Context, pid uint64) ([]model.Source, error) <span class="cov8" title="14">{
+func (sr *sourceRepository) GetSources(ctx context.Context, pid uint64) ([]model.Source, error) <span class="cov9" title="24">{
         list := make([]model.Source, 0)
         err := conn(ctx, sr.db).Where("project_id = ? AND NOT delete_pending", pid).Order("id").Find(&amp;list).Error
         return list, err
 }</span>
 
-func (sr *sourceRepository) GetSource(ctx context.Context, pid, id uint64) (model.Source, error) <span class="cov9" title="18">{
+func (sr *sourceRepository) GetSource(ctx context.Context, pid, id uint64) (model.Source, error) <span class="cov9" title="22">{
         src, err := sr.GetForDelete(ctx, pid, id)
         if err == nil &amp;&amp; src.DeletePending </span><span class="cov4" title="4">{
                 return model.Source{}, model.ErrNotFound
         }</span>
-        <span class="cov8" title="14">return src, err</span>
+        <span class="cov8" title="18">return src, err</span>
 }
 
 // 削除時だけ、同じプロジェクトで既に回収した素材の記録も照合できるようにする。
-func (sr *sourceRepository) GetForDelete(ctx context.Context, pid, id uint64) (model.Source, error) <span class="cov10" title="24">{
+func (sr *sourceRepository) GetForDelete(ctx context.Context, pid, id uint64) (model.Source, error) <span class="cov10" title="28">{
         var src model.Source
         err := conn(ctx, sr.db).Clauses(clause.Locking{Strength: "UPDATE"}).
                 Where("project_id = ? AND id = ?", pid, id).First(&amp;src).Error
         return src, findError(err)
 }</span>
 
-func (sr *sourceRepository) GetByKey(ctx context.Context, pid uint64, key string) (model.Source, error) <span class="cov8" title="13">{
+func (sr *sourceRepository) GetByKey(ctx context.Context, pid uint64, key string) (model.Source, error) <span class="cov8" title="15">{
         var src model.Source
         err := conn(ctx, sr.db).Where("project_id = ? AND request_key = ?", pid, key).First(&amp;src).Error
         return src, findError(err)
 }</span>
 
-func (sr *sourceRepository) CreateSource(ctx context.Context, src *model.Source) error <span class="cov7" title="9">{
+func (sr *sourceRepository) CreateSource(ctx context.Context, src *model.Source) error <span class="cov8" title="14">{
         return conn(ctx, sr.db).Create(src).Error
 }</span>
 
-func (sr *sourceRepository) UpdateSource(ctx context.Context, src *model.Source) error <span class="cov7" title="10">{
+func (sr *sourceRepository) UpdateSource(ctx context.Context, src *model.Source) error <span class="cov7" title="11">{
         r := conn(ctx, sr.db).Model(&amp;model.Source{}).Where("project_id = ? AND id = ? AND NOT delete_pending", src.ProjectID, src.ID).
                 Select("*").Omit("ID", "ProjectID", "Project", "CreatedAt", "RequestKey").Updates(src)
         if r.Error != nil </span><span class="cov0" title="0">{
                 return r.Error
         }</span>
-        <span class="cov7" title="10">if r.RowsAffected != 1 </span><span class="cov2" title="2">{
+        <span class="cov7" title="11">if r.RowsAffected != 1 </span><span class="cov2" title="2">{
                 return model.ErrNotFound
         }</span>
-        <span class="cov6" title="8">return nil</span>
+        <span class="cov6" title="9">return nil</span>
 }
 
-func (sr *sourceRepository) SaveFile(ctx context.Context, f model.SourceFile) error <span class="cov6" title="6">{
+func (sr *sourceRepository) SaveFile(ctx context.Context, f model.SourceFile) error <span class="cov7" title="10">{
         err := conn(ctx, sr.db).Create(&amp;f).Error
         if errors.Is(err, gorm.ErrDuplicatedKey) </span><span class="cov2" title="2">{
                 return model.ErrUploaded
         }</span>
-        <span class="cov4" title="4">return err</span>
+        <span class="cov6" title="8">return err</span>
 }
 
-func (sr *sourceRepository) GetFile(ctx context.Context, id uint64) ([]byte, error) <span class="cov6" title="7">{
+func (sr *sourceRepository) GetFile(ctx context.Context, id uint64) ([]byte, error) <span class="cov7" title="13">{
         var f model.SourceFile
         err := conn(ctx, sr.db).Where("source_id = ?", id).First(&amp;f).Error
         return f.Data, findError(err)
@@ -1877,21 +1913,21 @@ func (sr *sourceRepository) Expire(ctx context.Context, now time.Time) error <sp
  ) DELETE FROM source_files WHERE source_id IN (SELECT id FROM expired)`, now, now).Error
 }</span>
 
-func (sr *sourceRepository) GetClips(ctx context.Context, pid uint64) ([]model.Clip, error) <span class="cov8" title="12">{
+func (sr *sourceRepository) GetClips(ctx context.Context, pid uint64) ([]model.Clip, error) <span class="cov9" title="22">{
         clips := make([]model.Clip, 0)
         err := conn(ctx, sr.db).Where("project_id = ?", pid).Order("position").Find(&amp;clips).Error
         return clips, err
 }</span>
 
-func (sr *sourceRepository) ReplaceClips(ctx context.Context, pid uint64, clips []model.Clip) error <span class="cov6" title="6">{
+func (sr *sourceRepository) ReplaceClips(ctx context.Context, pid uint64, clips []model.Clip) error <span class="cov6" title="8">{
         db := conn(ctx, sr.db)
         if err := db.Where("project_id = ?", pid).Delete(&amp;model.Clip{}).Error; err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov6" title="6">if len(clips) == 0 </span><span class="cov4" title="3">{
+        <span class="cov6" title="8">if len(clips) == 0 </span><span class="cov3" title="3">{
                 return nil
         }</span>
-        <span class="cov4" title="3">return db.Create(&amp;clips).Error</span>
+        <span class="cov5" title="5">return db.Create(&amp;clips).Error</span>
 }
 </pre>
 		
@@ -1914,27 +1950,27 @@ type transaction struct{ db *gorm.DB }
 
 type txKey struct{}
 
-func NewTransaction(db *gorm.DB) ITransaction <span class="cov4" title="9">{ return &amp;transaction{db} }</span>
+func NewTransaction(db *gorm.DB) ITransaction <span class="cov4" title="10">{ return &amp;transaction{db} }</span>
 
 // 複数のrepositoryで同じトランザクションを使う。u
-func (t *transaction) Within(ctx context.Context, fn func(context.Context) error) error <span class="cov7" title="95">{
-        return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error </span><span class="cov7" title="95">{
+func (t *transaction) Within(ctx context.Context, fn func(context.Context) error) error <span class="cov7" title="128">{
+        return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error </span><span class="cov7" title="128">{
                 return fn(context.WithValue(ctx, txKey{}, tx))
         }</span>)
 }
 
-func conn(ctx context.Context, db *gorm.DB) *gorm.DB <span class="cov10" title="590">{
-        if tx, ok := ctx.Value(txKey{}).(*gorm.DB); ok </span><span class="cov9" title="305">{
+func conn(ctx context.Context, db *gorm.DB) *gorm.DB <span class="cov10" title="786">{
+        if tx, ok := ctx.Value(txKey{}).(*gorm.DB); ok </span><span class="cov9" title="416">{
                 return tx.WithContext(ctx)
         }</span>
-        <span class="cov8" title="285">return db.WithContext(ctx)</span>
+        <span class="cov8" title="370">return db.WithContext(ctx)</span>
 }
 
-func findError(err error) error <span class="cov9" title="298">{
-        if errors.Is(err, gorm.ErrRecordNotFound) </span><span class="cov6" title="40">{
+func findError(err error) error <span class="cov9" title="406">{
+        if errors.Is(err, gorm.ErrRecordNotFound) </span><span class="cov6" title="55">{
                 return model.ErrNotFound
         }</span>
-        <span class="cov8" title="258">return err</span>
+        <span class="cov8" title="351">return err</span>
 }
 </pre>
 		
@@ -1959,14 +1995,14 @@ type IUserRepository interface {
 
 type userRepository struct{ db *gorm.DB }
 
-func NewUserRepository(db *gorm.DB) IUserRepository <span class="cov5" title="9">{ return &amp;userRepository{db} }</span>
+func NewUserRepository(db *gorm.DB) IUserRepository <span class="cov5" title="10">{ return &amp;userRepository{db} }</span>
 
-func (ur *userRepository) CreateUser(ctx context.Context, u *model.User) error <span class="cov6" title="12">{
+func (ur *userRepository) CreateUser(ctx context.Context, u *model.User) error <span class="cov5" title="13">{
         err := conn(ctx, ur.db).Create(u).Error
         if errors.Is(err, gorm.ErrDuplicatedKey) </span><span class="cov1" title="1">{
                 return model.ErrEmailUsed
         }</span>
-        <span class="cov5" title="11">return err</span>
+        <span class="cov5" title="12">return err</span>
 }
 
 func (ur *userRepository) GetUserByEmail(ctx context.Context, email string) (model.User, error) <span class="cov3" title="4">{
@@ -1975,14 +2011,14 @@ func (ur *userRepository) GetUserByEmail(ctx context.Context, email string) (mod
         return u, findError(err)
 }</span>
 
-func (ur *userRepository) GetByID(ctx context.Context, id uint64) (model.User, error) <span class="cov9" title="71">{
+func (ur *userRepository) GetByID(ctx context.Context, id uint64) (model.User, error) <span class="cov9" title="100">{
         var u model.User
         err := conn(ctx, ur.db).First(&amp;u, id).Error
         return u, findError(err)
 }</span>
 
 // 更新処理では利用者の行を先にロックし、同じ人の操作を順番に処理する。
-func (ur *userRepository) LockUser(ctx context.Context, id uint64) (model.User, error) <span class="cov10" title="84">{
+func (ur *userRepository) LockUser(ctx context.Context, id uint64) (model.User, error) <span class="cov10" title="117">{
         var u model.User
         err := conn(ctx, ur.db).Clauses(clause.Locking{Strength: "UPDATE"}).First(&amp;u, id).Error
         return u, findError(err)
@@ -2024,7 +2060,7 @@ func NewRouter(
         origin string,
         production bool,
         register ...Register,
-) *echo.Echo <span class="cov7" title="49">{
+) *echo.Echo <span class="cov7" title="53">{
         e := echo.New()
         e.HideBanner = true
 
@@ -2080,28 +2116,28 @@ func NewRouter(
                 SigningKey:    key,
                 SigningMethod: "HS256",
                 TokenLookup:   "header:Authorization:Bearer ",
-                NewClaimsFunc: func(c echo.Context) jwt.Claims </span><span class="cov8" title="102">{
+                NewClaimsFunc: func(c echo.Context) jwt.Claims </span><span class="cov9" title="134">{
                         return &amp;usecase.AccessClaims{}
                 }</span>,
-                ErrorHandler: func(c echo.Context, err error) error <span class="cov6" title="22">{
+                ErrorHandler: func(c echo.Context, err error) error <span class="cov6" title="25">{
                         return model.ErrAuth
                 }</span>,
         }))
 
         // 署名検証済みJWTのTokenVersionとDBの状態を照合する。
-        <span class="cov7" title="49">auth.Use(tvmw.Check)
+        <span class="cov7" title="53">auth.Use(tvmw.Check)
         auth.GET("/me", uc.Me)
         auth.POST("/logout", uc.Logout, echomw.BodyLimit("16KiB"))
 
-        for _, add := range register </span><span class="cov7" title="45">{
+        for _, add := range register </span><span class="cov7" title="49">{
                 add(e, auth, rlmw)
         }</span>
-        <span class="cov7" title="49">return e</span>
+        <span class="cov7" title="53">return e</span>
 }
 
 // APIレスポンスのキャッシュや不要なコンテンツ解釈を抑止する。
-func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="203">{
-        return func(c echo.Context) error </span><span class="cov10" title="203">{
+func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10" title="246">{
+        return func(c echo.Context) error </span><span class="cov10" title="246">{
                 h := c.Response().Header()
                 h.Set("X-Request-ID", rand.Text())
                 h.Set("Cache-Control", "no-store")
@@ -2112,8 +2148,8 @@ func responseHeaders(next echo.HandlerFunc) echo.HandlerFunc <span class="cov10"
         }</span>
 }
 
-func ProjectRoutes(pc controller.IProjectController) Register <span class="cov5" title="17">{
-        return func(_ *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware) </span><span class="cov5" title="17">{
+func ProjectRoutes(pc controller.IProjectController) Register <span class="cov5" title="21">{
+        return func(_ *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware) </span><span class="cov5" title="21">{
                 projects := auth.Group("/projects", echomw.BodyLimit("16KiB"))
                 projects.GET("", pc.GetAllProjects)
                 projects.POST("", pc.CreateProject, rl.IPLimiter("project-create", 30, time.Minute))
@@ -2156,11 +2192,12 @@ import (
 )
 
 type IProjectUsecase interface {
+        GetForExport(context.Context, model.Session, uint64, uint64) (model.ProjectDetail, error)
         GetAllProjects(context.Context, model.Session) (model.ProjectList, error)
         GetProjectByID(context.Context, model.Session, uint64) (model.ProjectDetail, error)
         CreateProject(context.Context, model.Session, model.CreateProjectInput) (model.Project, bool, error)
         UpdateProject(context.Context, model.Session, uint64, model.RenameProjectInput) (model.Project, error)
-        DeleteProject(context.Context, model.Session, uint64, model.VersionInput) error
+        DeleteProject(context.Context, model.Session, uint64, model.DeleteProjectInput) error
 }
 
 type projectUsecase struct {
@@ -2177,18 +2214,18 @@ func NewProjectUsecase(
         pv validator.IProjectValidator,
         ur repository.IUserRepository,
         tx repository.ITransaction,
-) IProjectUsecase <span class="cov8" title="79">{
+) IProjectUsecase <span class="cov8" title="94">{
         return &amp;projectUsecase{pr, sr, pv, ur, tx}
 }</span>
 
 // 同じ利用者の同時操作を直列化する。ロック後に認証の有効性を再確認する。
-func withUser(ctx context.Context, s model.Session, tx repository.ITransaction, ur repository.IUserRepository, fn func(context.Context) error) error <span class="cov10" title="185">{
-        return tx.Within(ctx, func(ctx context.Context) error </span><span class="cov9" title="183">{
+func withUser(ctx context.Context, s model.Session, tx repository.ITransaction, ur repository.IUserRepository, fn func(context.Context) error) error <span class="cov10" title="235">{
+        return tx.Within(ctx, func(ctx context.Context) error </span><span class="cov9" title="233">{
                 u, err := ur.LockUser(ctx, s.UserID)
-                if err = checkSession(u, s, err); err != nil </span><span class="cov5" title="11">{
+                if err = checkSession(u, s, err); err != nil </span><span class="cov5" title="13">{
                         return err
                 }</span>
-                <span class="cov9" title="172">return fn(ctx)</span>
+                <span class="cov9" title="220">return fn(ctx)</span>
         })
 }
 
@@ -2201,59 +2238,59 @@ func (pu *projectUsecase) GetProjectByID(
         ctx context.Context,
         s model.Session,
         id uint64,
-) (model.ProjectDetail, error) <span class="cov5" title="17">{
+) (model.ProjectDetail, error) <span class="cov7" title="43">{
         var out model.ProjectDetail
-        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov5" title="14">{
+        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov7" title="39">{
                 var err error
                 out.Project, err = pu.pr.GetProjectByID(ctx, s.UserID, id)
-                if err != nil </span><span class="cov3" title="5">{
+                if err != nil </span><span class="cov4" title="10">{
                         return err
                 }</span>
-                <span class="cov4" title="9">out.Sources, err = pu.sr.GetSources(ctx, id)
+                <span class="cov6" title="29">out.Sources, err = pu.sr.GetSources(ctx, id)
                 if err != nil </span><span class="cov1" title="1">{
                         return err
                 }</span>
-                <span class="cov4" title="8">out.Clips, err = pu.sr.GetClips(ctx, id)
+                <span class="cov6" title="28">out.Clips, err = pu.sr.GetClips(ctx, id)
                 return err</span>
         })
-        <span class="cov5" title="17">return out, err</span>
+        <span class="cov7" title="43">return out, err</span>
 }
 
 func (pu *projectUsecase) CreateProject(
         ctx context.Context,
         s model.Session,
         in model.CreateProjectInput,
-) (model.Project, bool, error) <span class="cov6" title="28">{
+) (model.Project, bool, error) <span class="cov6" title="34">{
         name := strings.TrimSpace(in.Name)
         if !pu.pv.Name(name) || !pu.pv.Key(in.CreateKey) </span><span class="cov2" title="2">{
                 return model.Project{}, false, model.ErrInvalid
         }</span>
-        <span class="cov6" title="26">var p model.Project
+        <span class="cov6" title="32">var p model.Project
         var created bool
-        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov6" title="23">{
+        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov6" title="29">{
                 old, err := pu.pr.GetByKey(ctx, s.UserID, in.CreateKey)
-                if err == nil </span><span class="cov4" title="8">{
-                        if old.RemovedAt != nil || old.InitialName != name </span><span class="cov3" title="5">{
+                if err == nil </span><span class="cov4" title="10">{
+                        if old.RemovedAt != nil || old.InitialName != name </span><span class="cov4" title="7">{
                                 return model.ErrKey
                         }</span>
                         <span class="cov2" title="3">p = old
                         return nil</span>
                 }
-                <span class="cov5" title="15">if !errors.Is(err, model.ErrNotFound) </span><span class="cov1" title="1">{
+                <span class="cov5" title="19">if !errors.Is(err, model.ErrNotFound) </span><span class="cov1" title="1">{
                         return err
                 }</span>
-                <span class="cov5" title="14">list, err := pu.pr.GetAllProjects(ctx, s.UserID)
+                <span class="cov5" title="18">list, err := pu.pr.GetAllProjects(ctx, s.UserID)
                 if err != nil </span><span class="cov1" title="1">{
                         return err
                 }</span>
-                <span class="cov5" title="13">if len(list) &gt;= model.MaxProjects </span><span class="cov3" title="4">{
+                <span class="cov5" title="17">if len(list) &gt;= model.MaxProjects </span><span class="cov3" title="4">{
                         return model.ErrLimit
                 }</span>
-                <span class="cov4" title="9">p = model.Project{UserID: s.UserID, Name: name, InitialName: name, Version: 1, CreateKey: in.CreateKey}
+                <span class="cov5" title="13">p = model.Project{UserID: s.UserID, Name: name, InitialName: name, Version: 1, CreateKey: in.CreateKey}
                 created = true
                 return pu.pr.CreateProject(ctx, &amp;p)</span>
         })
-        <span class="cov6" title="26">return p, created, err</span>
+        <span class="cov6" title="32">return p, created, err</span>
 }
 
 func (pu *projectUsecase) UpdateProject(
@@ -2267,7 +2304,7 @@ func (pu *projectUsecase) UpdateProject(
                 return model.Project{}, model.ErrInvalid
         }</span>
         <span class="cov5" title="12">var p model.Project
-        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov5" title="11">{
+        err := withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov4" title="11">{
                 current, err := pu.pr.GetProjectByID(ctx, s.UserID, id)
                 if err != nil </span><span class="cov2" title="2">{
                         return err
@@ -2275,7 +2312,7 @@ func (pu *projectUsecase) UpdateProject(
                 <span class="cov4" title="9">if current.Version != in.Version </span><span class="cov2" title="3">{
                         return model.ErrConflict
                 }</span>
-                <span class="cov4" title="6">p = current
+                <span class="cov3" title="6">p = current
                 p.Name = name
                 p.Version++
                 return pu.pr.UpdateProject(ctx, &amp;p)</span>
@@ -2287,24 +2324,53 @@ func (pu *projectUsecase) DeleteProject(
         ctx context.Context,
         s model.Session,
         id uint64,
-        in model.VersionInput,
-) error <span class="cov5" title="16">{
+        in model.DeleteProjectInput,
+) error <span class="cov6" title="25">{
         if in.Version == 0 </span><span class="cov1" title="1">{
                 return model.ErrInvalid
         }</span>
-        <span class="cov5" title="15">return withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov5" title="14">{
+        <span class="cov6" title="24">return withUser(ctx, s, pu.tx, pu.ur, func(ctx context.Context) error </span><span class="cov6" title="22">{
                 p, err := pu.pr.GetProjectByID(ctx, s.UserID, id)
-                if err != nil </span><span class="cov2" title="2">{
+                if err != nil </span><span class="cov2" title="3">{
                         return err
                 }</span>
-                <span class="cov5" title="12">if p.Version != in.Version </span><span class="cov2" title="2">{
+                <span class="cov5" title="19">if p.Version != in.Version </span><span class="cov3" title="4">{
                         return model.ErrConflict
                 }</span>
-                <span class="cov4" title="10">if p.SourceCount != 0 || p.ClipCount != 0 </span><span class="cov3" title="4">{
+                <span class="cov5" title="15">if !in.DeleteContents &amp;&amp; (p.SourceCount != 0 || p.ClipCount != 0) </span><span class="cov3" title="5">{
                         return model.ErrNotEmpty
                 }</span>
-                <span class="cov4" title="6">return pu.pr.DeleteProject(ctx, p)</span>
+                <span class="cov4" title="10">return pu.pr.DeleteProject(ctx, p)</span>
         })
+}
+
+// 変換はブラウザで行う。開始時とダウンロード前に同じ保存版を確認する。
+func (pu *projectUsecase) GetForExport(
+        ctx context.Context,
+        s model.Session,
+        id,
+        version uint64,
+) (model.ProjectDetail, error) <span class="cov6" title="24">{
+        d, err := pu.GetProjectByID(ctx, s, id)
+        if err != nil </span><span class="cov3" title="6">{
+                return model.ProjectDetail{}, err
+        }</span>
+        <span class="cov5" title="18">if d.Project.Version != version </span><span class="cov2" title="3">{
+                return model.ProjectDetail{}, model.ErrConflict
+        }</span>
+        <span class="cov5" title="15">if len(d.Clips) == 0 || len(d.Clips) != d.Project.ClipCount </span><span class="cov3" title="4">{
+                return model.ProjectDetail{}, model.ErrExport
+        }</span>
+        <span class="cov4" title="11">ready := make(map[uint64]bool)
+        for _, src := range d.Sources </span><span class="cov5" title="18">{
+                ready[src.ID] = src.State == "ready" &amp;&amp; !src.DeletePending &amp;&amp; src.SHA256 != nil
+        }</span>
+        <span class="cov4" title="11">for _, clip := range d.Clips </span><span class="cov4" title="11">{
+                if !ready[clip.SourceID] </span><span class="cov3" title="6">{
+                        return model.ProjectDetail{}, model.ErrExport
+                }</span>
+        }
+        <span class="cov3" title="5">return d, nil</span>
 }
 </pre>
 		
@@ -2343,7 +2409,7 @@ type rateLimitUsecase struct {
 func NewRateLimitUsecase(
         rr repository.IRateLimitRepository,
         key []byte,
-) IRateLimitUsecase <span class="cov5" title="12">{
+) IRateLimitUsecase <span class="cov4" title="12">{
         return &amp;rateLimitUsecase{
                 rr:  rr,
                 key: key,
@@ -2359,7 +2425,7 @@ func (ru *rateLimitUsecase) Allow(
         subject string,
         limit int,
         period time.Duration,
-) (int, error) <span class="cov8" title="129">{
+) (int, error) <span class="cov9" title="169">{
 
         // 不正な制限設定で処理を続行しない。
         // 時間枠のキーは秒単位で生成するため、整数秒の期間を使用する。
@@ -2372,7 +2438,7 @@ func (ru *rateLimitUsecase) Allow(
         }</span>
 
         // 現在時刻をUTCで取得する。
-        <span class="cov8" title="124">now := time.Now().UTC()
+        <span class="cov9" title="164">now := time.Now().UTC()
 
         // 現在の時間枠の終了時刻を取得する。
         end := now.Truncate(period).Add(period)
@@ -2396,7 +2462,7 @@ func (ru *rateLimitUsecase) Allow(
         }</span>
 
         // 許可回数を超えている場合はアクセスを拒否する。
-        <span class="cov8" title="123">if hits &gt; limit </span><span class="cov1" title="1">{
+        <span class="cov9" title="163">if hits &gt; limit </span><span class="cov1" title="1">{
 
                 // 次の時間枠までの待機時間を計算する。
                 remaining := end.Sub(now)
@@ -2413,11 +2479,11 @@ func (ru *rateLimitUsecase) Allow(
         }
 
         // 制限回数以内の場合はアクセスを許可する。
-        <span class="cov8" title="122">return 0, nil</span>
+        <span class="cov9" title="162">return 0, nil</span>
 }
 
 // IPアドレスを正規化し、表記の違いによる制限回避を防ぐ。
-func RateLimitIPKey(raw string) string <span class="cov10" title="252">{
+func RateLimitIPKey(raw string) string <span class="cov10" title="300">{
         s := strings.TrimSpace(raw)
 
         // IPアドレスとして有効か確認する。
@@ -2427,7 +2493,7 @@ func RateLimitIPKey(raw string) string <span class="cov10" title="252">{
         }</span>
 
         // IPv4 mapped IPv6を通常のIPv4に変換する。
-        <span class="cov9" title="250">return addr.Unmap().String()</span>
+        <span class="cov9" title="298">return addr.Unmap().String()</span>
 }
 </pre>
 		
@@ -2481,17 +2547,17 @@ func NewSourceUsecase(
         return &amp;sourceUsecase{sr, pr, ur, tx, sv, mv, origin, mediaKey}
 }</span>
 
-func (su *sourceUsecase) withProject(ctx context.Context, s model.Session, pid uint64, fn func(context.Context, model.Project) error) error <span class="cov10" title="115">{
-        return withUser(ctx, s, su.tx, su.ur, func(ctx context.Context) error </span><span class="cov9" title="110">{
+func (su *sourceUsecase) withProject(ctx context.Context, s model.Session, pid uint64, fn func(context.Context, model.Project) error) error <span class="cov10" title="124">{
+        return withUser(ctx, s, su.tx, su.ur, func(ctx context.Context) error </span><span class="cov9" title="119">{
                 p, err := su.pr.GetProjectByID(ctx, s.UserID, pid)
-                if err != nil </span><span class="cov5" title="9">{
+                if err != nil </span><span class="cov5" title="11">{
                         return err
                 }</span>
-                <span class="cov9" title="101">return fn(ctx, p)</span>
+                <span class="cov9" title="108">return fn(ctx, p)</span>
         })
 }
 
-func expired(src model.Source) bool <span class="cov8" title="56">{
+func expired(src model.Source) bool <span class="cov8" title="60">{
         return src.State == "reserved" &amp;&amp; (src.UploadExpiresAt == nil || !time.Now().Before(*src.UploadExpiresAt))
 }</span>
 
@@ -2500,13 +2566,13 @@ func (su *sourceUsecase) Reserve(
         s model.Session,
         pid uint64,
         in model.ReserveInput,
-) (model.Reservation, bool, error) <span class="cov7" title="26">{
+) (model.Reservation, bool, error) <span class="cov7" title="28">{
         var out model.Reservation
         if err := su.sv.Reserve(in); err != nil </span><span class="cov1" title="1">{
                 return out, false, err
         }</span>
-        <span class="cov7" title="25">var created bool
-        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov6" title="23">{
+        <span class="cov7" title="27">var created bool
+        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov7" title="25">{
                 src, err := su.sr.GetByKey(ctx, pid, in.RequestKey)
                 switch </span>{
                 case err == nil:<span class="cov4" title="6">
@@ -2516,7 +2582,7 @@ func (su *sourceUsecase) Reserve(
                         <span class="cov3" title="3">if expired(src) </span><span class="cov1" title="1">{
                                 src.State = "expired"
                         }</span>
-                case errors.Is(err, model.ErrNotFound):<span class="cov6" title="16">
+                case errors.Is(err, model.ErrNotFound):<span class="cov6" title="18">
                         if p.SourceCount &gt;= 3 </span><span class="cov4" title="7">{
                                 // 使えない予約だけを回収し、検査済みの動画は残す。
                                 list, err := su.sr.GetSources(ctx, pid)
@@ -2533,99 +2599,99 @@ func (su *sourceUsecase) Reserve(
                                         <span class="cov3" title="3">p.SourceCount--</span>
                                 }
                         }
-                        <span class="cov6" title="14">if p.SourceCount &gt;= 3 </span><span class="cov3" title="3">{
+                        <span class="cov6" title="16">if p.SourceCount &gt;= 3 </span><span class="cov3" title="3">{
                                 return model.ErrSourceLimit
                         }</span>
-                        <span class="cov5" title="11">end := time.Now().UTC().Truncate(time.Second).Add(5 * time.Minute)
+                        <span class="cov5" title="13">end := time.Now().UTC().Truncate(time.Second).Add(5 * time.Minute)
                         src = model.Source{ProjectID: pid, RequestKey: in.RequestKey, OriginalName: in.OriginalName, State: "reserved", UploadExpiresAt: &amp;end}
                         if err := su.sr.CreateSource(ctx, &amp;src); err != nil </span><span class="cov1" title="1">{
                                 return err
                         }</span>
                         // 本保存までは画面が持つ版番号を変えない。
-                        <span class="cov5" title="10">p.SourceCount++
+                        <span class="cov5" title="12">p.SourceCount++
                         if err := su.pr.UpdateProject(ctx, &amp;p); err != nil </span><span class="cov1" title="1">{
                                 return err
                         }</span>
-                        <span class="cov5" title="9">created = true</span>
+                        <span class="cov5" title="11">created = true</span>
                 default:<span class="cov1" title="1">
                         return err</span>
                 }
-                <span class="cov5" title="12">out.Source = src
-                if src.State == "reserved" </span><span class="cov5" title="11">{
+                <span class="cov5" title="14">out.Source = src
+                if src.State == "reserved" </span><span class="cov5" title="13">{
                         out.Upload = &amp;model.Upload{Link: su.link(s, pid, src.ID, "PUT", *src.UploadExpiresAt), Method: "PUT",
                                 Headers: []model.Header{{Name: "Content-Type", Value: "video/mp4"}}}
                 }</span>
-                <span class="cov5" title="12">return nil</span>
+                <span class="cov5" title="14">return nil</span>
         })
-        <span class="cov7" title="25">return out, created, err</span>
+        <span class="cov7" title="27">return out, created, err</span>
 }
 
-func (su *sourceUsecase) GetSource(ctx context.Context, s model.Session, pid, id uint64) (model.Source, error) <span class="cov6" title="15">{
+func (su *sourceUsecase) GetSource(ctx context.Context, s model.Session, pid, id uint64) (model.Source, error) <span class="cov6" title="16">{
         var src model.Source
-        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="13">{
+        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="14">{
                 var err error
                 src, err = su.sr.GetSource(ctx, p.ID, id)
                 if expired(src) </span><span class="cov1" title="1">{
                         src.State = "expired"
                 }</span>
-                <span class="cov5" title="13">return err</span>
+                <span class="cov5" title="14">return err</span>
         })
-        <span class="cov6" title="15">return src, err</span>
+        <span class="cov6" title="16">return src, err</span>
 }
 
 // 送信前の到着確認はreservedを返す。重い検査中はDBロックを持たない。
-func (su *sourceUsecase) Complete(ctx context.Context, s model.Session, pid, id uint64) (model.Source, error) <span class="cov6" title="16">{
+func (su *sourceUsecase) Complete(ctx context.Context, s model.Session, pid, id uint64) (model.Source, error) <span class="cov6" title="17">{
         var src model.Source
         var data []byte
-        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov6" title="15">{
+        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov6" title="16">{
                 var err error
                 src, err = su.sr.GetSource(ctx, p.ID, id)
                 if err != nil || src.State != "reserved" </span><span class="cov1" title="1">{
                         return err
                 }</span>
-                <span class="cov6" title="14">if expired(src) </span><span class="cov1" title="1">{
+                <span class="cov6" title="15">if expired(src) </span><span class="cov1" title="1">{
                         src.State = "expired"
                         return nil
                 }</span>
-                <span class="cov5" title="13">data, err = su.sr.GetFile(ctx, id)
+                <span class="cov5" title="14">data, err = su.sr.GetFile(ctx, id)
                 if errors.Is(err, model.ErrNotFound) </span><span class="cov2" title="2">{
                         return nil
                 }</span>
-                <span class="cov5" title="11">return err</span>
+                <span class="cov5" title="12">return err</span>
         })
-        <span class="cov6" title="16">if err != nil || len(data) == 0 </span><span class="cov4" title="6">{
+        <span class="cov6" title="17">if err != nil || len(data) == 0 </span><span class="cov4" title="6">{
                 return src, err
         }</span>
-        <span class="cov5" title="10">info, probeErr := su.mv.Inspect(ctx, data)
+        <span class="cov5" title="11">info, probeErr := su.mv.Inspect(ctx, data)
         if probeErr != nil &amp;&amp; !errors.Is(probeErr, model.ErrMedia) </span><span class="cov1" title="1">{
                 return src, probeErr
         }</span>
-        <span class="cov5" title="9">err = su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov4" title="8">{
+        <span class="cov5" title="10">err = su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="9">{
                 var err error
                 src, err = su.sr.GetSource(ctx, p.ID, id)
                 if err != nil || src.State != "reserved" </span><span class="cov1" title="1">{
                         return err
                 }</span>
-                <span class="cov4" title="7">switch </span>{
+                <span class="cov4" title="8">switch </span>{
                 case expired(src):<span class="cov1" title="1">
                         src.State = "expired"</span>
                 case probeErr != nil:<span class="cov3" title="4">
                         src.State = "invalid"
                         code := model.ErrMedia.Code
                         src.FailureCode = &amp;code</span>
-                default:<span class="cov2" title="2">
+                default:<span class="cov3" title="3">
                         src.State = "ready"
                         src.MediaInfo = info</span>
                 }
-                <span class="cov4" title="7">src.UploadExpiresAt = nil
+                <span class="cov4" title="8">src.UploadExpiresAt = nil
                 if src.State != "ready" </span><span class="cov4" title="5">{
                         if err := su.sr.DeleteFile(ctx, id); err != nil </span><span class="cov1" title="1">{
                                 return err
                         }</span>
                 }
-                <span class="cov4" title="6">return su.sr.UpdateSource(ctx, &amp;src)</span>
+                <span class="cov4" title="7">return su.sr.UpdateSource(ctx, &amp;src)</span>
         })
-        <span class="cov5" title="9">return src, err</span>
+        <span class="cov5" title="10">return src, err</span>
 }
 
 func (su *sourceUsecase) SaveEdit(
@@ -2633,35 +2699,35 @@ func (su *sourceUsecase) SaveEdit(
         s model.Session,
         pid uint64,
         in model.EditInput,
-) (model.SavedEdit, error) <span class="cov6" title="14">{
+) (model.SavedEdit, error) <span class="cov6" title="15">{
         var out model.SavedEdit
         if in.Version == 0 </span><span class="cov1" title="1">{
                 return out, model.ErrInvalid
         }</span>
-        <span class="cov5" title="13">err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="12">{
+        <span class="cov5" title="14">err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="13">{
                 if p.Version != in.Version </span><span class="cov2" title="2">{
                         return model.ErrConflict
                 }</span>
-                <span class="cov5" title="10">sources, err := su.sr.GetSources(ctx, pid)
+                <span class="cov5" title="11">sources, err := su.sr.GetSources(ctx, pid)
                 if err != nil </span><span class="cov1" title="1">{
                         return err
                 }</span>
-                <span class="cov5" title="9">clips, err := su.sv.Edit(pid, in, sources)
+                <span class="cov5" title="10">clips, err := su.sv.Edit(pid, in, sources)
                 if err != nil </span><span class="cov2" title="2">{
                         return err
                 }</span>
-                <span class="cov4" title="7">if err := su.sr.ReplaceClips(ctx, pid, clips); err != nil </span><span class="cov1" title="1">{
+                <span class="cov4" title="8">if err := su.sr.ReplaceClips(ctx, pid, clips); err != nil </span><span class="cov1" title="1">{
                         return err
                 }</span>
-                <span class="cov4" title="6">p.Version++
+                <span class="cov4" title="7">p.Version++
                 p.ClipCount = len(clips)
                 if err := su.pr.UpdateProject(ctx, &amp;p); err != nil </span><span class="cov2" title="2">{
                         return err
                 }</span>
-                <span class="cov3" title="4">out = model.SavedEdit{Project: p, Clips: clips}
+                <span class="cov4" title="5">out = model.SavedEdit{Project: p, Clips: clips}
                 return nil</span>
         })
-        <span class="cov5" title="13">return out, err</span>
+        <span class="cov5" title="14">return out, err</span>
 }
 
 func (su *sourceUsecase) remove(ctx context.Context, src *model.Source) error <span class="cov5" title="11">{
@@ -2686,7 +2752,7 @@ func (su *sourceUsecase) DeleteSource(
                 return 0, model.ErrInvalid
         }</span>
         <span class="cov6" title="15">nextVersion := version
-        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov6" title="14">{
+        err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="14">{
                 if p.Version != version </span><span class="cov1" title="1">{
                         return model.ErrConflict
                 }</span>
@@ -2734,77 +2800,77 @@ import (
 )
 
 // 署名には用途、素材、プロジェクト、利用者、認証、有効期限を含める。
-func (su *sourceUsecase) signature(method string, id uint64, payload string) string <span class="cov8" title="58">{
+func (su *sourceUsecase) signature(method string, id uint64, payload string) string <span class="cov8" title="64">{
         return hashToken(su.key, fmt.Sprintf("media-v1:%s:%d:%s", method, id, payload))
 }</span>
 
-func (su *sourceUsecase) link(s model.Session, pid, id uint64, method string, until time.Time) model.Link <span class="cov6" title="21">{
+func (su *sourceUsecase) link(s model.Session, pid, id uint64, method string, until time.Time) model.Link <span class="cov6" title="24">{
         payload := fmt.Sprintf("%d.%d.%d.%d", s.UserID, s.Version, pid, until.Unix())
         token := payload + "." + su.signature(method, id, payload)
         return model.Link{URL: fmt.Sprintf("%s/__local-storage/%d?token=%s", su.origin, id, token), ExpiresAt: until}
 }</span>
 
-func (su *sourceUsecase) verify(method string, id uint64, token string) (model.Session, uint64, bool) <span class="cov7" title="39">{
+func (su *sourceUsecase) verify(method string, id uint64, token string) (model.Session, uint64, bool) <span class="cov7" title="42">{
         if len(token) &gt; 160 </span><span class="cov1" title="1">{
                 return model.Session{}, 0, false
         }</span>
-        <span class="cov7" title="38">parts := strings.Split(token, ".")
+        <span class="cov7" title="41">parts := strings.Split(token, ".")
         if len(parts) != 5 || !hmac.Equal([]byte(parts[4]), []byte(su.signature(method, id, strings.Join(parts[:4], ".")))) </span><span class="cov5" title="9">{
                 return model.Session{}, 0, false
         }</span>
-        <span class="cov7" title="29">var values [4]uint64
-        for i := range values </span><span class="cov10" title="113">{
+        <span class="cov7" title="32">var values [4]uint64
+        for i := range values </span><span class="cov10" title="125">{
                 n, err := strconv.ParseUint(parts[i], 10, 63)
                 if err != nil </span><span class="cov1" title="1">{
                         return model.Session{}, 0, false
                 }</span>
-                <span class="cov9" title="112">values[i] = n</span>
+                <span class="cov9" title="124">values[i] = n</span>
         }
-        <span class="cov7" title="28">s := model.Session{UserID: values[0], Version: values[1]}
+        <span class="cov7" title="31">s := model.Session{UserID: values[0], Version: values[1]}
         return s, values[2], time.Now().Unix() &lt; int64(values[3])</span>
 }
 
-func (su *sourceUsecase) Upload(ctx context.Context, id uint64, token string, r io.Reader) error <span class="cov6" title="20">{
+func (su *sourceUsecase) Upload(ctx context.Context, id uint64, token string, r io.Reader) error <span class="cov6" title="22">{
         s, pid, ok := su.verify("PUT", id, token)
         if !ok </span><span class="cov2" title="2">{
                 return model.ErrUpload
         }</span>
-        <span class="cov6" title="18">data, err := io.ReadAll(io.LimitReader(r, model.MaxSourceBytes+1))
+        <span class="cov6" title="20">data, err := io.ReadAll(io.LimitReader(r, model.MaxSourceBytes+1))
         if err != nil </span><span class="cov1" title="1">{
                 return model.ErrInvalid
         }</span>
-        <span class="cov6" title="17">if len(data) &lt; 1 || len(data) &gt; model.MaxSourceBytes </span><span class="cov3" title="3">{
+        <span class="cov6" title="19">if len(data) &lt; 1 || len(data) &gt; model.MaxSourceBytes </span><span class="cov3" title="3">{
                 return model.ErrTooLarge
         }</span>
-        <span class="cov6" title="14">return su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="10">{
+        <span class="cov6" title="16">return su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov5" title="11">{
                 src, err := su.sr.GetSource(ctx, p.ID, id)
                 if err != nil </span><span class="cov2" title="2">{
                         return err
                 }</span>
-                <span class="cov4" title="8">if src.State != "reserved" || expired(src) </span><span class="cov3" title="3">{
+                <span class="cov5" title="9">if src.State != "reserved" || expired(src) </span><span class="cov3" title="3">{
                         return model.ErrUpload
                 }</span>
-                <span class="cov4" title="5">return su.sr.SaveFile(ctx, model.SourceFile{SourceID: id, Data: data})</span>
+                <span class="cov4" title="6">return su.sr.SaveFile(ctx, model.SourceFile{SourceID: id, Data: data})</span>
         })
 }
 
-func (su *sourceUsecase) ReadURL(ctx context.Context, s model.Session, pid, id uint64) (model.Link, error) <span class="cov5" title="9">{
+func (su *sourceUsecase) ReadURL(ctx context.Context, s model.Session, pid, id uint64) (model.Link, error) <span class="cov5" title="10">{
         src, err := su.GetSource(ctx, s, pid, id)
         if err != nil </span><span class="cov3" title="3">{
                 return model.Link{}, err
         }</span>
-        <span class="cov4" title="6">if src.State != "ready" </span><span class="cov2" title="2">{
+        <span class="cov4" title="7">if src.State != "ready" </span><span class="cov2" title="2">{
                 return model.Link{}, model.ErrNotFound
         }</span>
-        <span class="cov3" title="4">return su.link(s, pid, id, "GET", time.Now().UTC().Truncate(time.Second).Add(5*time.Minute)), nil</span>
+        <span class="cov4" title="5">return su.link(s, pid, id, "GET", time.Now().UTC().Truncate(time.Second).Add(5*time.Minute)), nil</span>
 }
 
-func (su *sourceUsecase) Read(ctx context.Context, id uint64, token string) ([]byte, error) <span class="cov5" title="11">{
+func (su *sourceUsecase) Read(ctx context.Context, id uint64, token string) ([]byte, error) <span class="cov5" title="12">{
         s, pid, ok := su.verify("GET", id, token)
         if !ok </span><span class="cov3" title="3">{
                 return nil, model.ErrRead
         }</span>
-        <span class="cov4" title="8">var data []byte
+        <span class="cov5" title="9">var data []byte
         err := su.withProject(ctx, s, pid, func(ctx context.Context, p model.Project) error </span><span class="cov4" title="6">{
                 src, err := su.sr.GetSource(ctx, p.ID, id)
                 if err != nil </span><span class="cov2" title="2">{
@@ -2816,7 +2882,7 @@ func (su *sourceUsecase) Read(ctx context.Context, id uint64, token string) ([]b
                 <span class="cov3" title="3">data, err = su.sr.GetFile(ctx, id)
                 return err</span>
         })
-        <span class="cov4" title="8">return data, err</span>
+        <span class="cov5" title="9">return data, err</span>
 }
 </pre>
 		
@@ -2884,7 +2950,7 @@ func NewUserUsecase(
         uv validator.IUserValidator,
         signingKey,
         hashKey []byte,
-) IUserUsecase <span class="cov7" title="44">{
+) IUserUsecase <span class="cov6" title="44">{
         return newUserUsecase(ur, rtr, tx, uv, signingKey, hashKey, bcrypt.GenerateFromPassword)
 }</span>
 
@@ -2895,7 +2961,7 @@ func newUserUsecase(
         uv validator.IUserValidator,
         signingKey, hashKey []byte,
         generate func([]byte, int) ([]byte, error),
-) IUserUsecase <span class="cov7" title="45">{
+) IUserUsecase <span class="cov6" title="45">{
 
         // 未登録アドレスでも同じコストで照合。登録済みかどうかを処理時間から推測されにくくする
         dummy, err := generate(
@@ -2909,7 +2975,7 @@ func newUserUsecase(
         }
 
         // DI
-        <span class="cov7" title="44">return &amp;userUsecase{
+        <span class="cov6" title="44">return &amp;userUsecase{
                 ur:         ur,
                 rtr:        rtr,
                 tx:         tx,
@@ -2924,7 +2990,7 @@ func newUserUsecase(
 func (uu *userUsecase) SignUp(
         ctx context.Context,
         in model.SignupInput,
-) (AuthTokens, error) <span class="cov5" title="13">{
+) (AuthTokens, error) <span class="cov4" title="13">{
 
         // 名前の前後にある空白を取り除く。
         in.Name = strings.TrimSpace(in.Name)
@@ -3019,7 +3085,7 @@ func (uu *userUsecase) Login(
         }</span>
 
         // 入力されたパスワードとDBのハッシュ値を照合。パスワードが間違っている場合や、アカウントが有効でない場合はログインを拒否
-        <span class="cov4" title="7">if bcrypt.CompareHashAndPassword(
+        <span class="cov3" title="7">if bcrypt.CompareHashAndPassword(
                 []byte(u.PasswordHash),
                 []byte(in.Password),
         ) != nil || u.Status != "active" </span><span class="cov2" title="2">{
@@ -3060,7 +3126,7 @@ func (uu *userUsecase) Login(
 }
 
 // hashTokenはRefreshTokenをHMAC-SHA256でハッシュ化。RefreshTokenの生の値をDBに保存しないために使用
-func hashToken(key []byte, s string) string <span class="cov9" title="265">{
+func hashToken(key []byte, s string) string <span class="cov9" title="311">{
 
         // 秘密鍵を使用するHMAC-SHA256の処理を生成
         h := hmac.New(sha256.New, key)
@@ -3211,7 +3277,7 @@ func (uu *userUsecase) Refresh(
                         return err
                 }</span>
 
-                <span class="cov5" title="13">now := time.Now().UTC()
+                <span class="cov4" title="13">now := time.Now().UTC()
 
                 // アカウントが有効でない・トークンが失効済み・トークンの有効期限が切れている場合は拒否
                 if u.Status != "active" ||
@@ -3275,7 +3341,7 @@ func (uu *userUsecase) revokeAll(
         }</span>
 
         // DBのTokenVersionを1加算。以前に発行したAccessTokenのVersionと一致しなくなる。
-        <span class="cov4" title="7">return uu.ur.IncrementTokenVersion(ctx, id)</span>
+        <span class="cov3" title="7">return uu.ur.IncrementTokenVersion(ctx, id)</span>
 }
 
 // 対象ユーザーの全端末の認証状態を失効させる。
@@ -3305,7 +3371,7 @@ func checkSession(
         u model.User,
         s model.Session,
         err error,
-) error <span class="cov10" title="272">{
+) error <span class="cov10" title="351">{
 
         // ユーザーが存在しない場合は認証を拒否
         if errors.Is(err, model.ErrNotFound) </span><span class="cov2" title="3">{
@@ -3313,19 +3379,19 @@ func checkSession(
         }</span>
 
         // DB接続エラーなどをそのまま返す。
-        <span class="cov9" title="269">if err != nil </span><span class="cov3" title="5">{
+        <span class="cov9" title="348">if err != nil </span><span class="cov3" title="5">{
                 return err
         }</span>
 
         // ユーザーIDが一致しない・アカウントが有効でない・TokenVersionが一致しない場合は認証を拒否
-        <span class="cov9" title="264">if u.ID != s.UserID ||
+        <span class="cov9" title="343">if u.ID != s.UserID ||
                 u.Status != "active" ||
-                u.TokenVersion != s.Version </span><span class="cov5" title="18">{
+                u.TokenVersion != s.Version </span><span class="cov5" title="21">{
                 return model.ErrAuth
         }</span>
 
         // すべての条件を満たした場合は認証を許可
-        <span class="cov9" title="246">return nil</span>
+        <span class="cov9" title="322">return nil</span>
 }
 
 // AccessTokenのTokenVersionとDBのTokenVersionを比較し、認証状態が有効か確認
@@ -3333,18 +3399,18 @@ func checkSession(
 func (uu *userUsecase) ValidateTokenVersion(
         ctx context.Context,
         s model.Session,
-) (model.UserResponse, error) <span class="cov7" title="75">{
+) (model.UserResponse, error) <span class="cov8" title="104">{
 
         // AccessTokenから取得したユーザーIDでDBを検索
         u, err := uu.ur.GetByID(ctx, s.UserID)
 
         // ユーザーID・アカウント状態・TokenVersionを検証
-        if err = checkSession(u, s, err); err != nil </span><span class="cov4" title="8">{
+        if err = checkSession(u, s, err); err != nil </span><span class="cov4" title="9">{
                 return model.UserResponse{}, err
         }</span>
 
         // パスワードハッシュなどを含まない公開用情報を返す。
-        <span class="cov7" title="67">return u.Response(), nil</span>
+        <span class="cov7" title="95">return u.Response(), nil</span>
 }
 </pre>
 		
@@ -3420,22 +3486,22 @@ var brands = regexp.MustCompile(`^(isom|iso[2-9]|mp4[12]|avc1|M4V |MSNV|dash|cmf
 
 var decodedFrame = regexp.MustCompile(`(?m)^frame=[1-9][0-9]*$`)
 
-func micros(raw string) (int64, bool) <span class="cov10" title="37">{
+func micros(raw string) (int64, bool) <span class="cov10" title="40">{
         seconds, err := strconv.ParseFloat(raw, 64)
         if err != nil || math.IsNaN(seconds) || math.Abs(seconds) &gt; 300 </span><span class="cov2" title="2">{
                 return 0, false
         }</span>
-        <span class="cov9" title="35">return int64(math.Round(seconds * 1_000_000)), true</span>
+        <span class="cov9" title="38">return int64(math.Round(seconds * 1_000_000)), true</span>
 }
 
-func fraction(raw, sep string) (int, int, bool) <span class="cov9" title="36">{
+func fraction(raw, sep string) (int, int, bool) <span class="cov9" title="39">{
         a, b, ok := strings.Cut(raw, sep)
         n, e1 := strconv.ParseUint(a, 10, 31)
         d, e2 := strconv.ParseUint(b, 10, 31)
         return int(n), int(d), ok &amp;&amp; e1 == nil &amp;&amp; e2 == nil &amp;&amp; n &gt; 0 &amp;&amp; d &gt; 0
 }</span>
 
-func rotation(v stream) (int, bool) <span class="cov7" title="15">{
+func rotation(v stream) (int, bool) <span class="cov7" title="16">{
         var angle *int
         for _, s := range v.Side </span><span class="cov4" title="4">{
                 if s.Type != "Display Matrix" </span><span class="cov1" title="1">{
@@ -3446,30 +3512,30 @@ func rotation(v stream) (int, bool) <span class="cov7" title="15">{
                 }</span>
                 <span class="cov2" title="2">angle = s.Rotation</span>
         }
-        <span class="cov7" title="14">if v.Tags.Rotate != nil </span><span class="cov5" title="5">{
+        <span class="cov7" title="15">if v.Tags.Rotate != nil </span><span class="cov4" title="5">{
                 n, err := strconv.Atoi(*v.Tags.Rotate)
                 if err != nil || n &lt; -360 || n &gt; 360 || (angle != nil &amp;&amp; (*angle-n)%360 != 0) </span><span class="cov2" title="2">{
                         return 0, false
                 }</span>
                 <span class="cov3" title="3">angle = &amp;n</span>
         }
-        <span class="cov7" title="12">if angle == nil </span><span class="cov6" title="9">{
+        <span class="cov7" title="13">if angle == nil </span><span class="cov6" title="10">{
                 return 0, true
         }</span>
         <span class="cov3" title="3">return (*angle + 360) % 360, *angle%90 == 0</span>
 }
 
-func parseProbe(p probe) (model.MediaInfo, error) <span class="cov8" title="18">{
+func parseProbe(p probe) (model.MediaInfo, error) <span class="cov8" title="19">{
         var info model.MediaInfo
         duration, ok := micros(p.Format.Duration)
         if !ok || duration &lt;= 0 || duration &gt; 60_000_000 || !brands.MatchString(p.Format.Tags.Brand) || !strings.Contains(","+p.Format.Name+",", ",mp4,") </span><span class="cov1" title="1">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov8" title="17">var v, a *stream
-        for i := range p.Streams </span><span class="cov8" title="21">{
+        <span class="cov8" title="18">var v, a *stream
+        for i := range p.Streams </span><span class="cov8" title="22">{
                 item := &amp;p.Streams[i]
                 switch </span>{
-                case item.Type == "video" &amp;&amp; item.Codec == "h264" &amp;&amp; v == nil:<span class="cov7" title="16">
+                case item.Type == "video" &amp;&amp; item.Codec == "h264" &amp;&amp; v == nil:<span class="cov7" title="17">
                         v = item</span>
                 case item.Type == "audio" &amp;&amp; item.Codec == "aac" &amp;&amp; a == nil:<span class="cov4" title="4">
                         a = item</span>
@@ -3477,40 +3543,40 @@ func parseProbe(p probe) (model.MediaInfo, error) <span class="cov8" title="18">
                         return info, model.ErrMedia</span>
                 }
         }
-        <span class="cov7" title="16">if v == nil || v.Disposition.Attached != 0 || min(v.Width, v.Height) &lt; 1 || max(v.Width, v.Height) &gt; 1920 || min(v.Width, v.Height) &gt; 1080 ||
+        <span class="cov7" title="17">if v == nil || v.Disposition.Attached != 0 || min(v.Width, v.Height) &lt; 1 || max(v.Width, v.Height) &gt; 1920 || min(v.Width, v.Height) &gt; 1080 ||
                 max(v.CodedWidth, v.CodedHeight) &gt; 1920 || min(v.CodedWidth, v.CodedHeight) &gt; 1080 </span><span class="cov3" title="3">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov7" title="13">if (v.Pixel != "yuv420p" &amp;&amp; v.Pixel != "yuvj420p") || v.Transfer == "smpte2084" || v.Transfer == "arib-std-b67" || v.Primaries == "bt2020" </span><span class="cov1" title="1">{
+        <span class="cov7" title="14">if (v.Pixel != "yuv420p" &amp;&amp; v.Pixel != "yuvj420p") || v.Transfer == "smpte2084" || v.Transfer == "arib-std-b67" || v.Primaries == "bt2020" </span><span class="cov1" title="1">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov7" title="12">fn, fd, ok := fraction(v.FPS, "/")
+        <span class="cov7" title="13">fn, fd, ok := fraction(v.FPS, "/")
         if !ok || fn &gt; 30*fd </span><span class="cov1" title="1">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov6" title="11">if v.SAR == "" || v.SAR == "N/A" </span><span class="cov6" title="8">{
+        <span class="cov7" title="12">if v.SAR == "" || v.SAR == "N/A" </span><span class="cov6" title="8">{
                 v.SAR = "1:1"
         }</span>
-        <span class="cov6" title="11">sn, sd, ok := fraction(v.SAR, ":")
+        <span class="cov7" title="12">sn, sd, ok := fraction(v.SAR, ":")
         if !ok || sn &gt; 8*sd || sd &gt; 8*sn </span><span class="cov1" title="1">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov6" title="10">if _, _, ok := fraction(v.TimeBase, "/"); !ok </span><span class="cov1" title="1">{
+        <span class="cov6" title="11">if _, _, ok := fraction(v.TimeBase, "/"); !ok </span><span class="cov1" title="1">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov6" title="9">r, ok := rotation(*v)
+        <span class="cov6" title="10">r, ok := rotation(*v)
         if !ok </span><span class="cov0" title="0">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov6" title="9">d, ok := micros(v.Duration)
+        <span class="cov6" title="10">d, ok := micros(v.Duration)
         if !ok || d &lt;= 0 || d &gt; 60_000_000 </span><span class="cov1" title="1">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov6" title="8">start, ok := micros(v.Start)
+        <span class="cov6" title="9">start, ok := micros(v.Start)
         if !ok </span><span class="cov1" title="1">{
                 return info, model.ErrMedia
         }</span>
-        <span class="cov5" title="7">has := a != nil
+        <span class="cov6" title="8">has := a != nil
         layout := ""
         if a != nil </span><span class="cov4" title="4">{
                 if !((a.Channels == 1 &amp;&amp; a.Layout == "mono") || (a.Channels == 2 &amp;&amp; a.Layout == "stereo")) </span><span class="cov1" title="1">{
@@ -3527,7 +3593,7 @@ func parseProbe(p probe) (model.MediaInfo, error) <span class="cov8" title="18">
                 info.AudioOffsetUS = &amp;offset
                 layout = a.Layout</span>
         }
-        <span class="cov4" title="4">info.Width = &amp;v.Width
+        <span class="cov4" title="5">info.Width = &amp;v.Width
         info.Height = &amp;v.Height
         info.DurationUS = &amp;d
         info.VideoOriginUS = &amp;start
@@ -3541,14 +3607,14 @@ func parseProbe(p probe) (model.MediaInfo, error) <span class="cov8" title="18">
 // 外部コマンドの出力に上限を設ける。標準エラーの内容はレスポンスに載せない。
 type limitedBuffer struct{ buf bytes.Buffer }
 
-func (b *limitedBuffer) Write(p []byte) (int, error) <span class="cov7" title="13">{
+func (b *limitedBuffer) Write(p []byte) (int, error) <span class="cov7" title="17">{
         if b.buf.Len()+len(p) &gt; 1&lt;&lt;20 </span><span class="cov1" title="1">{
                 return 0, model.ErrMedia
         }</span>
-        <span class="cov7" title="12">return b.buf.Write(p)</span>
+        <span class="cov7" title="16">return b.buf.Write(p)</span>
 }
 
-func run(ctx context.Context, name string, args ...string) ([]byte, error) <span class="cov6" title="9">{
+func run(ctx context.Context, name string, args ...string) ([]byte, error) <span class="cov6" title="11">{
         cmd := exec.CommandContext(ctx, name, args...)
         cmd.Env = []string{"LC_ALL=C"}
         var out, stderr limitedBuffer
@@ -3558,60 +3624,60 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) <span
         if ctx.Err() != nil </span><span class="cov1" title="1">{
                 return nil, model.ErrUnavailable
         }</span>
-        <span class="cov6" title="8">if err != nil </span><span class="cov4" title="4">{
+        <span class="cov6" title="10">if err != nil </span><span class="cov4" title="4">{
                 var exit *exec.ExitError
                 if errors.As(err, &amp;exit) </span><span class="cov3" title="3">{
                         return nil, model.ErrMedia
                 }</span>
                 <span class="cov1" title="1">return nil, model.ErrUnavailable</span>
         }
-        <span class="cov4" title="4">if stderr.buf.Len() &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov5" title="6">if stderr.buf.Len() &gt; 0 </span><span class="cov0" title="0">{
                 return nil, model.ErrMedia
         }</span>
-        <span class="cov4" title="4">return out.buf.Bytes(), nil</span>
+        <span class="cov5" title="6">return out.buf.Bytes(), nil</span>
 }
 
-func (m *mediaValidator) Inspect(ctx context.Context, data []byte) (model.MediaInfo, error) <span class="cov6" title="9">{
+func (m *mediaValidator) Inspect(ctx context.Context, data []byte) (model.MediaInfo, error) <span class="cov6" title="10">{
         var empty model.MediaInfo
         if len(data) == 0 || len(data) &gt; model.MaxSourceBytes </span><span class="cov2" title="2">{
                 return empty, model.ErrTooLarge
         }</span>
-        <span class="cov5" title="7">ctx, cancel := context.WithTimeout(ctx, 22*time.Second)
+        <span class="cov6" title="8">ctx, cancel := context.WithTimeout(ctx, 22*time.Second)
         defer cancel()
         // ユーザーが送ったファイル名はパスにも引数にも使わない。
         file, err := os.CreateTemp("", "reel-*.mp4")
         if err != nil </span><span class="cov0" title="0">{
                 return empty, err
         }</span>
-        <span class="cov5" title="7">defer os.Remove(file.Name())
+        <span class="cov6" title="8">defer os.Remove(file.Name())
         _, err = file.Write(data)
         closeErr := file.Close()
         if err != nil || closeErr != nil </span><span class="cov0" title="0">{
                 return empty, model.ErrUnavailable
         }</span>
-        <span class="cov5" title="7">input := []string{"-v", "error", "-max_alloc", "67108864", "-protocol_whitelist", "file", "-f", "mov", "-enable_drefs", "0", "-threads", "1"}
+        <span class="cov6" title="8">input := []string{"-v", "error", "-max_alloc", "67108864", "-protocol_whitelist", "file", "-f", "mov", "-enable_drefs", "0", "-threads", "1"}
         probeArgs := append(input, "-show_streams", "-show_format", "-of", "json", file.Name())
         raw, err := run(ctx, "ffprobe", probeArgs...)
-        if err != nil </span><span class="cov5" title="5">{
+        if err != nil </span><span class="cov4" title="5">{
                 return empty, err
         }</span>
-        <span class="cov2" title="2">var p probe
+        <span class="cov3" title="3">var p probe
         if json.Unmarshal(raw, &amp;p) != nil </span><span class="cov0" title="0">{
                 return empty, model.ErrMedia
         }</span>
-        <span class="cov2" title="2">info, err := parseProbe(p)
+        <span class="cov3" title="3">info, err := parseProbe(p)
         if err != nil </span><span class="cov0" title="0">{
                 return empty, err
         }</span>
-        <span class="cov2" title="2">args := append(input, "-nostdin", "-xerror", "-i", file.Name(), "-map", "0:v:0", "-map", "0:a:0?", "-t", "61", "-progress", "pipe:1", "-f", "null", "-")
+        <span class="cov3" title="3">args := append(input, "-nostdin", "-xerror", "-i", file.Name(), "-map", "0:v:0", "-map", "0:a:0?", "-t", "61", "-progress", "pipe:1", "-f", "null", "-")
         progress, err := run(ctx, "ffmpeg", args...)
         if err != nil </span><span class="cov0" title="0">{
                 return empty, err
         }</span>
-        <span class="cov2" title="2">if !decodedFrame.Match(progress) </span><span class="cov0" title="0">{
+        <span class="cov3" title="3">if !decodedFrame.Match(progress) </span><span class="cov0" title="0">{
                 return empty, model.ErrMedia
         }</span>
-        <span class="cov2" title="2">size := int64(len(data))
+        <span class="cov3" title="3">size := int64(len(data))
         digest := sha256.Sum256(data)
         hash := hex.EncodeToString(digest[:])
         info.SizeBytes = &amp;size
@@ -3631,13 +3697,13 @@ type IProjectValidator interface {
 
 type projectValidator struct{}
 
-func NewProjectValidator() IProjectValidator <span class="cov10" title="80">{ return &amp;projectValidator{} }</span>
+func NewProjectValidator() IProjectValidator <span class="cov10" title="95">{ return &amp;projectValidator{} }</span>
 
 var requestKey = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
 
-func (pv *projectValidator) Name(s string) bool <span class="cov8" title="48">{ return validName(s, 50) }</span>
+func (pv *projectValidator) Name(s string) bool <span class="cov8" title="54">{ return validName(s, 50) }</span>
 
-func (pv *projectValidator) Key(s string) bool <span class="cov8" title="36">{ return requestKey.MatchString(s) }</span>
+func (pv *projectValidator) Key(s string) bool <span class="cov8" title="42">{ return requestKey.MatchString(s) }</span>
 </pre>
 		
 		<pre class="file" id="file30" style="display: none">package validator
@@ -3657,41 +3723,41 @@ type sourceValidator struct{}
 
 func NewSourceValidator() ISourceValidator <span class="cov10" title="49">{ return &amp;sourceValidator{} }</span>
 
-func (sv *sourceValidator) Reserve(in model.ReserveInput) error <span class="cov9" title="34">{
+func (sv *sourceValidator) Reserve(in model.ReserveInput) error <span class="cov9" title="36">{
         n := in.OriginalName
         if !requestKey.MatchString(in.RequestKey) || !validName(n, 255) || strings.ContainsAny(n, `/\`) || !strings.HasSuffix(strings.ToLower(n), ".mp4") </span><span class="cov5" title="8">{
                 return model.ErrInvalid
         }</span>
-        <span class="cov8" title="26">return nil</span>
+        <span class="cov8" title="28">return nil</span>
 }
 
-func (sv *sourceValidator) Edit(pid uint64, in model.EditInput, sources []model.Source) ([]model.Clip, error) <span class="cov9" title="33">{
+func (sv *sourceValidator) Edit(pid uint64, in model.EditInput, sources []model.Source) ([]model.Clip, error) <span class="cov9" title="34">{
         if in.Clips == nil || len(in.Clips) &gt; 3 </span><span class="cov2" title="2">{
                 return nil, model.ErrInvalid
         }</span>
-        <span class="cov8" title="31">durations := make(map[uint64]int64)
-        for _, s := range sources </span><span class="cov9" title="39">{
-                if s.ProjectID == pid &amp;&amp; s.State == "ready" &amp;&amp; !s.DeletePending &amp;&amp; s.DurationUS != nil </span><span class="cov8" title="27">{
+        <span class="cov9" title="32">durations := make(map[uint64]int64)
+        for _, s := range sources </span><span class="cov9" title="41">{
+                if s.ProjectID == pid &amp;&amp; s.State == "ready" &amp;&amp; !s.DeletePending &amp;&amp; s.DurationUS != nil </span><span class="cov8" title="28">{
                         durations[s.ID] = *s.DurationUS
                 }</span>
         }
-        <span class="cov8" title="31">clips := make([]model.Clip, 0, len(in.Clips))
+        <span class="cov9" title="32">clips := make([]model.Clip, 0, len(in.Clips))
         var total int64
-        for i, c := range in.Clips </span><span class="cov8" title="28">{
+        for i, c := range in.Clips </span><span class="cov8" title="29">{
                 if c.StartUS == nil || c.EndUS == nil || c.CropX == nil || c.CropY == nil </span><span class="cov4" title="4">{
                         return nil, model.ErrInvalid
                 }</span>
-                <span class="cov8" title="24">start, end, x, y := *c.StartUS, *c.EndUS, *c.CropX, *c.CropY
+                <span class="cov8" title="25">start, end, x, y := *c.StartUS, *c.EndUS, *c.CropX, *c.CropY
                 if start &lt; 0 || end &lt;= start || end &gt; durations[c.SourceID] || x &lt; 0 || x &gt; 10000 || y &lt; 0 || y &gt; 10000 </span><span class="cov7" title="14">{
                         return nil, model.ErrInvalid
                 }</span>
-                <span class="cov6" title="10">total += end - start
+                <span class="cov6" title="11">total += end - start
                 clips = append(clips, model.Clip{ProjectID: pid, Position: i + 1, SourceID: c.SourceID, StartUS: start, EndUS: end, CropX: x, CropY: y})</span>
         }
-        <span class="cov6" title="13">if len(clips) &gt; 0 &amp;&amp; (total &lt; 1_000_000 || total &gt; 15_000_000) </span><span class="cov2" title="2">{
+        <span class="cov7" title="14">if len(clips) &gt; 0 &amp;&amp; (total &lt; 1_000_000 || total &gt; 15_000_000) </span><span class="cov2" title="2">{
                 return nil, model.ErrInvalid
         }</span>
-        <span class="cov6" title="11">return clips, nil</span>
+        <span class="cov6" title="12">return clips, nil</span>
 }
 </pre>
 		
@@ -3718,7 +3784,7 @@ type userValidator struct{}
 
 func NewUserValidator() IUserValidator <span class="cov8" title="48">{ return &amp;userValidator{} }</span>
 
-func validName(s string, max int) bool <span class="cov10" title="101">{
+func validName(s string, max int) bool <span class="cov10" title="109">{
         return s != "" &amp;&amp; utf8.RuneCountInString(s) &lt;= max &amp;&amp; strings.IndexFunc(s, unicode.IsControl) &lt; 0
 }</span>
 
@@ -3738,14 +3804,14 @@ func (uv *userValidator) UserValidate(in model.SignupInput) error <span class="c
                 return model.ErrInvalid
         }</span>
 
-        <span class="cov6" title="13">return nil</span>
+        <span class="cov5" title="13">return nil</span>
 }
 
 func (uv *userValidator) LoginValidate(in model.LoginInput) error <span class="cov7" title="31">{
         address, err := mail.ParseAddress(in.Email)
         _, domain, ok := strings.Cut(in.Email, "@")
         if err != nil || address.Address != in.Email || len(in.Email) &gt; 254 || !ok || !strings.Contains(domain, ".") ||
-                in.Password == "" || len(in.Password) &gt; 72 </span><span class="cov5" title="8">{
+                in.Password == "" || len(in.Password) &gt; 72 </span><span class="cov4" title="8">{
                 return model.ErrLogin
         }</span>
         <span class="cov7" title="23">return nil</span>

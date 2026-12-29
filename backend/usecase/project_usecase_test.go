@@ -286,11 +286,35 @@ func TestProjectUpdateDeleteUsecase(t *testing.T) {
 			if err == nil && (got.Name != "next" || got.Version != 4 || got.ID != 9 || got.UserID != 7 || got.SourceCount != r.current.SourceCount || got.ClipCount != r.current.ClipCount) {
 				t.Fatalf("bad update %+v", got)
 			}
-			err = p.DeleteProject(context.Background(), s, 9, model.VersionInput{Version: tc.version})
+			err = p.DeleteProject(context.Background(), s, 9, model.DeleteProjectInput{Version: tc.version})
 			assertAuthError(t, err, tc.deleteErr)
 			if r.deleted != tc.deletes || r.created != 0 {
 				t.Fatal("unexpected delete count")
 			}
 		})
+	}
+}
+
+func TestProjectDeleteContents(t *testing.T) {
+	p, r, u, s := projectFixture()
+	r.current.SourceCount, r.current.ClipCount = 2, 1
+	ctx := context.Background()
+	in := model.DeleteProjectInput{Version: 3, DeleteContents: true}
+	assertAuthError(t, p.DeleteProject(ctx, s, 9, model.DeleteProjectInput{Version: 2, DeleteContents: true}), model.ErrConflict)
+	assertAuthError(t, p.DeleteProject(ctx, s, 9, model.DeleteProjectInput{Version: 3}), model.ErrNotEmpty)
+	if r.deleted != 0 {
+		t.Fatal("unexpected delete")
+	}
+	u.user.TokenVersion++
+	assertAuthError(t, p.DeleteProject(ctx, s, 9, in), model.ErrAuth)
+	u.user.TokenVersion--
+	if r.deleted != 0 {
+		t.Fatal("revoked user deleted project")
+	}
+	if err := p.DeleteProject(ctx, s, 9, in); err != nil {
+		t.Fatal(err)
+	}
+	if r.deleted != 1 || r.written.ID != 9 || r.written.UserID != s.UserID {
+		t.Fatal("wrong delete target")
 	}
 }

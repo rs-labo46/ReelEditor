@@ -135,7 +135,7 @@ func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) 
 	// ConfigController
 	configController := controller.NewConfigController(
 		model.ConfigResponse{
-			Stage:         4,
+			Stage:         5,
 			MinPassword:   validator.MinPassword,
 			StorageOrigin: c.Origin,
 			Saves:         true,

@@ -12,15 +12,16 @@ import (
 )
 
 type projectControllerStub struct {
-	p       model.Project
-	created bool
-	err     error
-	calls   int
-	session model.Session
-	id      uint64
-	create  model.CreateProjectInput
-	rename  model.RenameProjectInput
-	version model.VersionInput
+	p             model.Project
+	created       bool
+	err           error
+	calls         int
+	session       model.Session
+	id            uint64
+	create        model.CreateProjectInput
+	rename        model.RenameProjectInput
+	version       model.DeleteProjectInput
+	exportVersion uint64
 }
 
 func (s *projectControllerStub) record(session model.Session, id uint64) {
@@ -36,6 +37,11 @@ func (s *projectControllerStub) GetProjectByID(_ context.Context, session model.
 	s.record(session, id)
 	return model.ProjectDetail{Project: s.p}, s.err
 }
+func (s *projectControllerStub) GetForExport(_ context.Context, session model.Session, id, version uint64) (model.ProjectDetail, error) {
+	s.record(session, id)
+	s.exportVersion = version
+	return model.ProjectDetail{Project: s.p}, s.err
+}
 func (s *projectControllerStub) CreateProject(_ context.Context, session model.Session, in model.CreateProjectInput) (model.Project, bool, error) {
 	s.record(session, 0)
 	s.create = in
@@ -46,7 +52,7 @@ func (s *projectControllerStub) UpdateProject(_ context.Context, session model.S
 	s.rename = in
 	return s.p, s.err
 }
-func (s *projectControllerStub) DeleteProject(_ context.Context, session model.Session, id uint64, in model.VersionInput) error {
+func (s *projectControllerStub) DeleteProject(_ context.Context, session model.Session, id uint64, in model.DeleteProjectInput) error {
 	s.record(session, id)
 	s.version = in
 	return s.err
@@ -67,6 +73,8 @@ func TestProjectController(t *testing.T) {
 		{"replay", "POST", "/api/projects", `{"name":"new","create_key":"request-1"}`, "application/json", false, nil, 200, 1},
 		{"rename", "PATCH", "/api/projects/9", `{"name":"new","version":"2"}`, "application/json", false, nil, 200, 1},
 		{"delete", "DELETE", "/api/projects/9", `{"version":"2"}`, "application/json", false, nil, 204, 1},
+		{"delete contents", "DELETE", "/api/projects/9", `{"version":"2","delete_contents":true}`, "application/json", false, nil, 204, 1},
+		{"invalid delete contents", "DELETE", "/api/projects/9", `{"version":"2","delete_contents":"true"}`, "application/json", false, nil, 400, 0},
 		{"bad content type", "POST", "/api/projects", `{}`, "text/plain", false, nil, 400, 0},
 		{"unknown field", "POST", "/api/projects", `{"name":"new","create_key":"request-1","user_id":"7"}`, "application/json", false, nil, 400, 0},
 		{"multiple json", "POST", "/api/projects", `{} {}`, "application/json", false, nil, 400, 0},
@@ -122,7 +130,7 @@ func TestProjectController(t *testing.T) {
 						t.Fatal("rename input lost")
 					}
 				case "DELETE":
-					if stub.version.Version != 2 {
+					if stub.version.Version != 2 || stub.version.DeleteContents != (tc.name == "delete contents") {
 						t.Fatal("delete input lost")
 					}
 				}
@@ -157,6 +165,67 @@ func TestProjectController(t *testing.T) {
 					if json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Project.ID != 9 || out.Project.Version != 3 {
 						t.Fatal("bad project response")
 					}
+				}
+			}
+		})
+	}
+}
+
+func TestProjectExportController(t *testing.T) {
+	for _, tc := range []struct {
+		query   string
+		failure *model.AppError
+		status  int
+		version uint64
+	}{
+		{"", nil, 200, 0},
+		{"?export_version=3", nil, 200, 3},
+		{"?export_version=9223372036854775807", nil, 200, 9223372036854775807},
+		{"?export_version=", nil, 400, 0},
+		{"?export_version=0", nil, 400, 0},
+		{"?export_version=03", nil, 400, 0},
+		{"?export_version=-1", nil, 400, 0},
+		{"?export_version=%2B3", nil, 400, 0},
+		{"?export_version=3.0", nil, 400, 0},
+		{"?export_version=3&export_version=3", nil, 400, 0},
+		{"?export_version=9223372036854775808", nil, 400, 0},
+		{"?export_version=3", model.ErrExport, 409, 3},
+		{"?export_version=3", model.ErrConflict, 409, 3},
+		{"?export_version=3", model.ErrNotFound, 404, 3},
+		{"?export_version=3", model.ErrUnavailable, 503, 3},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			s := model.Session{UserID: 7, Version: 2}
+			stub := &projectControllerStub{p: model.Project{ID: 9, Version: 3}}
+			if tc.failure != nil {
+				stub.err = tc.failure
+			}
+			e := echo.New()
+			e.HTTPErrorHandler = ErrorHandler
+			e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+				return func(c echo.Context) error { c.Set("session", s); return next(c) }
+			})
+			e.GET("/api/projects/:projectId", NewProjectController(stub).GetProjectByID)
+			w := httptest.NewRecorder()
+			e.ServeHTTP(w, httptest.NewRequest("GET", "/api/projects/9"+tc.query, nil))
+			if w.Code != tc.status || stub.exportVersion != tc.version {
+				t.Fatalf("status=%d version=%d body=%s", w.Code, stub.exportVersion, w.Body.String())
+			}
+			if tc.status == 400 {
+				if stub.calls != 0 {
+					t.Fatal("invalid version reached usecase")
+				}
+			} else if stub.calls != 1 || stub.session != s || stub.id != 9 {
+				t.Fatal("wrong usecase call")
+			}
+			if tc.status >= 400 {
+				code := model.ErrInvalid.Code
+				if tc.failure != nil {
+					code = tc.failure.Code
+				}
+				var out model.ErrorResponse
+				if json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Code != code {
+					t.Fatalf("wrong error: %s", w.Body.String())
 				}
 			}
 		})

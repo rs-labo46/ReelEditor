@@ -212,6 +212,18 @@ describe("プロジェクトAPIモック", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: "PROJECT_NOT_EMPTY" });
     expect(mock.projects.has(p.id)).toBe(true);
+    mock.clips.set(p.id, [{ source_id: source.id, start_us: 0, end_us: 1000000, crop_x: 5000, crop_y: 5000 }]);
+    const other = await create("別の動画", "key-delete-keep");
+    mock.sources.set("source-2", { ...source, id: "source-2", projectID: other.id });
+    mock.sources.set("source-3", { ...source, id: "source-3", delete_pending: true });
+    const deleted = await send("DELETE", `/${p.id}`, { version: p.version, delete_contents: true });
+    expect(deleted.status).toBe(204);
+    expect(mock.sources.has(source.id)).toBe(false);
+    expect(mock.sources.has("source-3")).toBe(false);
+    expect(mock.sources.has("source-2")).toBe(true);
+    expect(mock.clips.has(p.id)).toBe(false);
+    expect(mock.projects.has(p.id)).toBe(false);
+    expect(mock.projects.has(other.id)).toBe(true);
   });
 
   it("未ログインは401を返す", async () => {
@@ -343,4 +355,29 @@ it("第3編の詳細応答には保存機能の素材とクリップを含めな
     expect(data).toMatchObject({ project: { id: p.id, name: "第3編" } });
     expect(data).not.toHaveProperty("sources"); expect(data).not.toHaveProperty("clips");
   } finally { vi.unstubAllEnvs(); }
+});
+
+it("第5編の書き出し確認は保存版と使用中の素材を照合する", async () => {
+  vi.stubEnv("VITE_MOCK_STAGE", "5");
+  try {
+    const p = await create("書き出し", "key-check-export");
+    const path = "/" + p.id + "?export_version=";
+    expect((await send("GET", path + "0")).status).toBe(400);
+    expect((await send("GET", path + "1&export_version=1")).status).toBe(400);
+    expect((await send("GET", path + "9223372036854775808")).status).toBe(400);
+    expect((await send("GET", path + "2")).status).toBe(409);
+    expect((await send("GET", path + "1")).status).toBe(409);
+    mock.clips.set(p.id, [{ source_id: "11", start_us: 0, end_us: 1000000, crop_x: 5000, crop_y: 5000 }]);
+    expect((await send("GET", path + "1")).status).toBe(409);
+    const s: MockSource = { id: "11", projectID: p.id, original_name: "a.mp4", state: "ready", size_bytes: 4, duration_us: 3000000, width: 720, height: 1280, rotation: 0, fps_num: 30, fps_den: 1, sar_num: 1, sar_den: 1, video_origin_us: 0, audio_offset_us: null, audio_layout: "", has_audio: false, sha256: "a".repeat(64), failure_code: null, delete_pending: false, upload_expires_at: null, bytes: new ArrayBuffer(4) };
+    mock.sources.set(s.id, s);
+    expect((await send("GET", path + "1")).status).toBe(200);
+    expect((await send("GET", path + "1", undefined, { auth: false })).status).toBe(401);
+    mock.sources.set(s.id, { ...s, sha256: null });
+    expect((await send("GET", path + "1")).status).toBe(409);
+    mock.sources.set(s.id, { ...s, delete_pending: true });
+    expect((await send("GET", path + "1")).status).toBe(409);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

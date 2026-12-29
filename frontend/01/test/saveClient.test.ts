@@ -108,3 +108,13 @@ it("不正IDはAPI送信前に拒否する", async () => {
   await expect(getSource("1", "0", new AbortController().signal)).rejects.toMatchObject({ kind: "INVALID_INPUT" });
   expect(sessionHttp).toHaveBeenCalledTimes(calls);
 });
+
+it("書き出し時だけ保存版を指定し、不正な版番号は送らない", async () => {
+  vi.mocked(sessionHttp).mockClear().mockResolvedValueOnce({ project, sources: [], clips: [] });
+  await detail("1", "2");
+  expect(sessionHttp).toHaveBeenCalledExactlyOnceWith("/projects/1?export_version=2", "GET");
+  for (const version of ["2&extra=1", "0", "01", "", "-1", "9223372036854775808"]) {
+    await expect(detail("1", version)).rejects.toMatchObject({ kind: "INVALID_INPUT" });
+  }
+  expect(sessionHttp).toHaveBeenCalledOnce();
+});

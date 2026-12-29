@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 //一覧と詳細を取得するフックを使用する
 import { useProject, useProjects } from "../hooks/useProjects";
@@ -6,7 +6,10 @@ import { useProject, useProjects } from "../hooks/useProjects";
 export default function Projects({
   onOpen,
   activeId = null,
-}: { onOpen?: (id: string) => void; activeId?: string | null } = {}) {
+  onDeleted,
+  onDeletingChange,
+}: { onOpen?: (id: string) => void; activeId?: string | null; onDeleted?: (id: string) => void; onDeletingChange?: (busy: boolean) => void } = {}) {
+  const deleting = useRef(false);
   const {
     items,
     loading, //一覧取得中の状態
@@ -159,19 +162,25 @@ export default function Projects({
                       disabled={busy}
                       onClick={() => {
                         if (
-                          !window.confirm("空のプロジェクトを削除しますか？")
+                          deleting.current || !window.confirm(
+                            `「${project.name}」を本当に削除しますか？\n保存した動画と編集内容${activeId === project.id ? "（未保存の変更を含む）" : ""}も削除され、復元できません。`,
+                          )
                         ) {
                           return;
                         }
 
-                        void remove(project.id, project.version)
-                          .then(() => {
-                            //削除後に詳細表示も閉じる
-                            if (selectedId === project.id) {
-                              setSelectedId(null);
-                            }
-                          })
-                          .catch(() => {});
+                        deleting.current = true;
+                        onDeletingChange?.(true);
+                        void remove(project.id, project.version, true, (id) => {
+                          //削除後に詳細表示も閉じる
+                          setSelectedId((current) => current === id ? null : current);
+                          onDeleted?.(id);
+                        })
+                          .catch(() => {})
+                          .finally(() => {
+                            deleting.current = false;
+                            onDeletingChange?.(false);
+                          });
                       }}
                     >
                       削除

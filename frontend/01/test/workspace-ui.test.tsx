@@ -21,6 +21,7 @@ import { useEditStore } from "../src/store/edit";
 import * as projects from "../src/api/projectClient";
 import { getConfig } from "../src/api/authClient";
 import { detail } from "../src/api/saveClient";
+import { ApiError } from "../src/api/errors";
 import { render as renderMP4 } from "../src/media/render";
 
 vi.mock("../src/editor/Preview", () => ({
@@ -77,6 +78,7 @@ function saving(): ReturnType<typeof useSaveEdit> {
     open: vi.fn(),
     save: vi.fn(),
     cancel: vi.fn(),
+    onDeleted: vi.fn(),
   };
 }
 
@@ -317,6 +319,7 @@ it("ダウンロード直前に版番号を再検査してからファイルを�
   fireEvent.click(await screen.findByRole("button", { name: "MP4をダウンロード" }));
   await screen.findByText("ダウンロードを開始しました");
   expect(detail).toHaveBeenCalledTimes(3); expect(click).toHaveBeenCalledOnce();
+  expect(vi.mocked(detail).mock.calls).toEqual([["1", "1"], ["1", "1"], ["1", "1"]]);
 });
 it("書き出し後にサーバーの版番号が変わった場合はダウンロードしない", async () => {
   useEditStore.getState().replaceEdit(savedEdit()); vi.mocked(renderMP4).mockResolvedValue(exportedFile());
@@ -410,4 +413,50 @@ it("再編集未公開の管理画面では詳細・名前変更・削除・作�
   fireEvent.change(screen.getByRole("textbox", { name: "プロジェクト名" }), { target: { value: "新規リール" } });
   expect(screen.getByRole("button", { name: /作成する/ })).toHaveProperty("disabled", false);
   expect(screen.queryByRole("button", { name: "編集を開く" })).toBeNull();
+});
+
+// 実APIと同じエラーを受けたとき、変換・結果公開・ダウンロードを中止する。
+it.each([
+  [409, "EXPORT_NOT_READY"],
+  [409, "VERSION_CONFLICT"],
+  [401, "AUTH_REQUIRED"],
+  [404, "NOT_FOUND"],
+  [503, "UNAVAILABLE"],
+] as const)("書き出し開始前のAPIエラー %i %s を処理する", async (status, code) => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(detail).mockRejectedValueOnce(new ApiError({ kind: "HTTP_ERROR", status, code }, "書き出し確認失敗"));
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("書き出し確認失敗");
+  expect(detail).toHaveBeenCalledExactlyOnceWith("1", "1");
+  expect(renderMP4).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+
+it("変換後のAPIが版競合を返したら生成済みURLを破棄する", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockResolvedValueOnce(exportedFile());
+  vi.mocked(detail).mockResolvedValueOnce({ project, sources: [], clips: [] })
+    .mockRejectedValueOnce(new ApiError({ kind: "HTTP_ERROR", status: 409, code: "VERSION_CONFLICT" }, "保存版が変更されました"));
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("保存版が変更されました");
+  expect(detail).toHaveBeenCalledTimes(2);
+  expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+
+it("ダウンロード直前にAPIが版競合を返したらファイルを渡さない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockResolvedValueOnce(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  const download = await screen.findByRole("button", { name: "MP4をダウンロード" });
+  vi.mocked(detail).mockRejectedValueOnce(new ApiError({ kind: "HTTP_ERROR", status: 409, code: "VERSION_CONFLICT" }, "保存版が変更されました"));
+  fireEvent.click(download);
+  expect((await screen.findByRole("alert")).textContent).toBe("保存版が変更されました");
+  expect(detail).toHaveBeenCalledTimes(3);
+  expect(click).not.toHaveBeenCalled();
+  expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
 });

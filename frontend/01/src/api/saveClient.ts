@@ -85,8 +85,21 @@ function path(projectID: string, sourceID?: string): string {
 }
 
 //プロジェクトの編集情報・元動画の状態を取得する。
-export async function detail(projectID: string): Promise<Detail> {
-  const r = record(await sessionHttp(`/projects/${pid(projectID)}`, "GET"));
+export async function detail(
+  projectID: string,
+  exportVersion?: string,
+): Promise<Detail> {
+  if (
+    exportVersion !== undefined &&
+    (!/^[1-9][0-9]{0,18}$/.test(exportVersion) ||
+      BigInt(exportVersion) > 9223372036854775807n)
+  )
+    throw new ApiError({ kind: "INVALID_INPUT" }, "版番号が不正です");
+  const query =
+    exportVersion === undefined ? "" : `?export_version=${pid(exportVersion)}`;
+  const r = record(
+    await sessionHttp(`/projects/${pid(projectID)}${query}`, "GET"),
+  );
   return {
     project: parseProject(r.project),
     sources: sources(r.sources),

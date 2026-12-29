@@ -91,7 +91,7 @@ func TestSourceAPIIntegration(t *testing.T) {
 	}
 	w := request("GET", "/api/config", "", "", false, 200, "")
 	var cfg model.ConfigResponse
-	if json.Unmarshal(w.Body.Bytes(), &cfg) != nil || cfg.Stage != 4 || !cfg.Saves || !cfg.Reads || cfg.StorageOrigin != "http://localhost:3000" {
+	if json.Unmarshal(w.Body.Bytes(), &cfg) != nil || cfg.Stage != 5 || !cfg.Saves || !cfg.Reads || cfg.StorageOrigin != "http://localhost:3000" {
 		t.Fatal("wrong stage configuration")
 	}
 	w = request("GET", "/api/csrf", "", "", false, 200, "")
@@ -125,6 +125,13 @@ func TestSourceAPIIntegration(t *testing.T) {
 	}
 	pid := detail.Project.ID
 	path := fmt.Sprintf("/api/projects/%d", pid)
+	// 第5編：空のプロジェクト、他人、未認証、不正な版番号を拒否する。
+	request("GET", path+"?export_version=1", "", owner, false, 409, "EXPORT_NOT_READY")
+	request("GET", path+"?export_version=1", "", other, false, 404, "NOT_FOUND")
+	request("GET", path+"?export_version=1", "", "", false, 401, "AUTH_REQUIRED")
+	for _, v := range []string{"", "0", "01", "-1", "1&export_version=1", "9223372036854775808"} {
+		request("GET", path+"?export_version="+v, "", owner, false, 400, "INVALID_INPUT")
+	}
 	reserve := func(key string, want int) model.Reservation {
 		t.Helper()
 		w := request("POST", path+"/sources", fmt.Sprintf(`{"request_key":%q,"original_name":"sample.mp4"}`, key), owner, true, want, "")
@@ -240,6 +247,23 @@ func TestSourceAPIIntegration(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &saved) != nil || saved.Project.Version != 2 || saved.Project.ClipCount != 1 || saved.Project.SourceCount != 3 || len(saved.Clips) != 1 || saved.Clips[0].SourceID != a.Source.ID {
 		t.Fatal("wrong saved edit")
 	}
+	// 第5編：保存済み版だけを書き出せる。通常の詳細取得と同じ内容を返す。
+	w = request("GET", path+"?export_version=2", "", owner, false, 200, "")
+	var exported model.ProjectDetail
+	if json.Unmarshal(w.Body.Bytes(), &exported) != nil || exported.Project.ID != pid || exported.Project.Version != 2 || len(exported.Clips) != 1 || exported.Clips[0].SourceID != a.Source.ID || exported.Clips[0].EndUS != 1_000_000 {
+		t.Fatal("wrong export detail")
+	}
+	request("GET", path+"?export_version=1", "", owner, false, 409, "VERSION_CONFLICT")
+	request("GET", path+"?export_version=2", "", other, false, 404, "NOT_FOUND")
+	// DB上で検査済み素材が利用不能になった場合も拒否し、テスト後は元の状態へ戻す。
+	if err := conn.Model(&model.Source{}).Where("id = ?", a.Source.ID).Update("sha256", nil).Error; err != nil {
+		t.Fatal(err)
+	}
+	request("GET", path+"?export_version=2", "", owner, false, 409, "EXPORT_NOT_READY")
+	if err := conn.Model(&model.Source{}).Where("id = ?", a.Source.ID).Update("sha256", *src.SHA256).Error; err != nil {
+		t.Fatal(err)
+	}
+	request("GET", path+"?export_version=2", "", owner, false, 200, "")
 	request("PUT", path+"/edit", edit, owner, true, 409, "VERSION_CONFLICT")
 	request("DELETE", srcPath, `{"version":"2"}`, owner, true, 409, "SOURCE_IN_USE")
 	request("DELETE", path, `{"version":"2"}`, owner, true, 409, "PROJECT_NOT_EMPTY")
@@ -260,6 +284,8 @@ func TestSourceAPIIntegration(t *testing.T) {
 		t.Fatal("rollback lost previous edit")
 	}
 	request("PUT", path+"/edit", `{"version":"2","clips":[]}`, owner, true, 200, "")
+	request("GET", path+"?export_version=2", "", owner, false, 409, "VERSION_CONFLICT")
+	request("GET", path+"?export_version=3", "", owner, false, 409, "EXPORT_NOT_READY")
 	request("DELETE", srcPath, `{"version":"3"}`, owner, true, 202, "")
 	request("GET", srcPath, "", owner, false, 404, "NOT_FOUND")
 	transfer("GET", link.URL, nil, "", 404, "NOT_FOUND")
@@ -267,6 +293,37 @@ func TestSourceAPIIntegration(t *testing.T) {
 	request("DELETE", cPath, `{"version":"4"}`, owner, true, 202, "")
 	request("DELETE", dPath, `{"version":"5"}`, owner, true, 202, "")
 	request("DELETE", path, `{"version":"6"}`, owner, true, 204, "")
+	// 明示した一括削除は、元動画とクリップがある状態でも成功する。
+	w = request("POST", "/api/projects", `{"name":"Delete contents","create_key":"project-delete-all"}`, owner, true, 201, "")
+	if json.Unmarshal(w.Body.Bytes(), &detail) != nil || detail.Project.ID == 0 {
+		t.Fatal("missing delete project")
+	}
+	path = fmt.Sprintf("/api/projects/%d", detail.Project.ID)
+	full := reserve("source-delete-all", 201)
+	reserved := reserve("source-delete-reserved", 201)
+	fullPath := fmt.Sprintf("%s/sources/%d", path, full.Source.ID)
+	transfer("PUT", full.Upload.URL, data, "video/mp4", 200, "")
+	if src := sourceResponse(request("POST", fullPath+"/complete", "", owner, true, 200, "")); src.State != "ready" {
+		t.Fatal("not ready")
+	}
+	w = request("POST", fullPath+"/read-url", "", owner, true, 200, "")
+	var oldRead model.Link
+	if json.Unmarshal(w.Body.Bytes(), &oldRead) != nil {
+		t.Fatal("missing read URL")
+	}
+	request("PUT", path+"/edit", fmt.Sprintf(`{"version":"1","clips":[{"source_id":"%d","start_us":0,"end_us":1000000,"crop_x":5000,"crop_y":5000}]}`, full.Source.ID), owner, true, 200, "")
+	request("DELETE", path, `{"version":"2","delete_contents":true}`, "", true, 401, "AUTH_REQUIRED")
+	request("DELETE", path, `{"version":"2","delete_contents":true}`, owner, false, 403, "CSRF_INVALID")
+	request("DELETE", path, `{"version":"2","delete_contents":true}`, other, true, 404, "NOT_FOUND")
+	request("DELETE", path, `{"version":"1","delete_contents":true}`, owner, true, 409, "VERSION_CONFLICT")
+	// 一括削除前の保存版は書き出せるが、削除後は同じ版番号でも取得できない。
+	request("GET", path+"?export_version=2", "", owner, false, 200, "")
+	request("DELETE", path, `{"version":"2","delete_contents":true}`, owner, true, 204, "")
+	request("GET", path, "", owner, false, 404, "NOT_FOUND")
+	request("GET", path+"?export_version=2", "", owner, false, 404, "NOT_FOUND")
+	transfer("GET", oldRead.URL, nil, "", 404, "NOT_FOUND")
+	transfer("PUT", reserved.Upload.URL, data, "video/mp4", 404, "NOT_FOUND")
+	request("POST", "/api/projects", `{"name":"Delete contents","create_key":"project-delete-all"}`, owner, true, 409, "IDEMPOTENCY_CONFLICT")
 	// A valid signed upload link must also fail after logout (not just after expiration).
 	w = request("POST", "/api/projects", `{"name":"Logout check","create_key":"project-logout"}`, owner, true, 201, "")
 	if json.Unmarshal(w.Body.Bytes(), &detail) != nil || detail.Project.ID == 0 {
@@ -312,4 +369,5 @@ func TestSourceAPIIntegration(t *testing.T) {
 	}
 	request("POST", "/api/logout", "", owner, true, 204, "")
 	transfer("PUT", last.Upload.URL, data, "video/mp4", 401, "AUTH_REQUIRED")
+	request("GET", path+"?export_version=1", "", owner, false, 401, "AUTH_REQUIRED")
 }

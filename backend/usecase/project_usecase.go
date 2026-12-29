@@ -11,11 +11,12 @@ import (
 )
 
 type IProjectUsecase interface {
+	GetForExport(context.Context, model.Session, uint64, uint64) (model.ProjectDetail, error)
 	GetAllProjects(context.Context, model.Session) (model.ProjectList, error)
 	GetProjectByID(context.Context, model.Session, uint64) (model.ProjectDetail, error)
 	CreateProject(context.Context, model.Session, model.CreateProjectInput) (model.Project, bool, error)
 	UpdateProject(context.Context, model.Session, uint64, model.RenameProjectInput) (model.Project, error)
-	DeleteProject(context.Context, model.Session, uint64, model.VersionInput) error
+	DeleteProject(context.Context, model.Session, uint64, model.DeleteProjectInput) error
 }
 
 type projectUsecase struct {
@@ -142,7 +143,7 @@ func (pu *projectUsecase) DeleteProject(
 	ctx context.Context,
 	s model.Session,
 	id uint64,
-	in model.VersionInput,
+	in model.DeleteProjectInput,
 ) error {
 	if in.Version == 0 {
 		return model.ErrInvalid
@@ -155,9 +156,38 @@ func (pu *projectUsecase) DeleteProject(
 		if p.Version != in.Version {
 			return model.ErrConflict
 		}
-		if p.SourceCount != 0 || p.ClipCount != 0 {
+		if !in.DeleteContents && (p.SourceCount != 0 || p.ClipCount != 0) {
 			return model.ErrNotEmpty
 		}
 		return pu.pr.DeleteProject(ctx, p)
 	})
+}
+
+// 変換はブラウザで行う。開始時とダウンロード前に同じ保存版を確認する。
+func (pu *projectUsecase) GetForExport(
+	ctx context.Context,
+	s model.Session,
+	id,
+	version uint64,
+) (model.ProjectDetail, error) {
+	d, err := pu.GetProjectByID(ctx, s, id)
+	if err != nil {
+		return model.ProjectDetail{}, err
+	}
+	if d.Project.Version != version {
+		return model.ProjectDetail{}, model.ErrConflict
+	}
+	if len(d.Clips) == 0 || len(d.Clips) != d.Project.ClipCount {
+		return model.ProjectDetail{}, model.ErrExport
+	}
+	ready := make(map[uint64]bool)
+	for _, src := range d.Sources {
+		ready[src.ID] = src.State == "ready" && !src.DeletePending && src.SHA256 != nil
+	}
+	for _, clip := range d.Clips {
+		if !ready[clip.SourceID] {
+			return model.ProjectDetail{}, model.ErrExport
+		}
+	}
+	return d, nil
 }

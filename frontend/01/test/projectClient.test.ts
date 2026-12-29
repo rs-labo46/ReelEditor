@@ -124,3 +124,9 @@ describe("projectClientの入力・応答検証", () => {
     });
   });
 });
+
+it("確認済みの一括削除だけdelete_contentsを送信する", async () => {
+  vi.mocked(api.sessionHttp).mockResolvedValueOnce(null);
+  await projects.remove("1", "3", true);
+  expect(api.sessionHttp).toHaveBeenCalledExactlyOnceWith("/projects/1", "DELETE", { version: "3", delete_contents: true });
+});

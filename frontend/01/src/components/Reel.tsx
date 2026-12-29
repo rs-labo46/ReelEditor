@@ -222,12 +222,20 @@ export default function Reel() {
                 files={editing.addFiles}
                 blocked={editing.busy || saving.busy || blocked}
                 isSaved={saved}
+                saveAction={canSave ? (
+                  <Save
+                    save={saving}
+                    blocked={blocked || editing.busy}
+                    onFirstSave={firstSave}
+                  />
+                ) : undefined}
                 actions={
-                  (user && stage >= 3) || canSave ? (
+                  user && stage >= 3 ? (
                     <>
                       {user && stage >= 3 && (
                         <ProjectMenu
                           active={saving.active}
+                          onDeleted={saving.onDeleted}
                           blocked={blocked || editing.busy || saving.busy}
                           onOpen={
                             canRead
@@ -246,13 +254,6 @@ export default function Reel() {
                                 }
                               : undefined
                           }
-                        />
-                      )}
-                      {canSave && (
-                        <Save
-                          save={saving}
-                          blocked={blocked || editing.busy}
-                          onFirstSave={firstSave}
                         />
                       )}
                       {user && stage >= 5 && canRead && canSave && (

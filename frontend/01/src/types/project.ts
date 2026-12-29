@@ -15,4 +15,4 @@ export type ProjectList = {
 
 export type CreateProjectInput = { name: string; create_key: string };
 export type RenameProjectInput = { name: string; version: string };
-export type DeleteProjectInput = { version: string };
+export type DeleteProjectInput = { version: string; delete_contents?: boolean };

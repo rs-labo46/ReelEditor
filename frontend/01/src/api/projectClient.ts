@@ -59,7 +59,13 @@ export async function rename(
 }
 
 //削除
-export async function remove(id: string, version: string): Promise<void> {
-  const body: DeleteProjectInput = { version };
+export async function remove(
+  id: string,
+  version: string,
+  deleteContents = false,
+): Promise<void> {
+  const body: DeleteProjectInput = deleteContents
+    ? { version, delete_contents: true }
+    : { version };
   await sessionHttp(projectPath(id), "DELETE", body);
 }

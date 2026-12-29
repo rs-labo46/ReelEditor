@@ -29,6 +29,11 @@ type RenameProjectInput struct {
 	Version uint64 `json:"version,string"`
 }
 
+type DeleteProjectInput struct {
+	Version        uint64 `json:"version,string"`
+	DeleteContents bool   `json:"delete_contents"`
+}
+
 type VersionInput struct {
 	Version uint64 `json:"version,string"`
 }
@@ -52,3 +57,5 @@ var (
 	ErrLimit    = &AppError{"PROJECT_LIMIT", "プロジェクトは最大2件です"}
 	ErrNotEmpty = &AppError{"PROJECT_NOT_EMPTY", "空のプロジェクトのみ削除できます"}
 )
+
+var ErrExport = &AppError{"EXPORT_NOT_READY", "保存済みの場面と元動画を確認してください"}

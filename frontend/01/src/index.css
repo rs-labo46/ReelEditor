@@ -640,11 +640,41 @@ h4 {
 }
 .studio-toolbar {
   flex: none;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: 6px 12px;
+}
+/* 保存は認証状態によらず右上に固定し、プロジェクト管理・書き出しとは分ける。 */
+.studio-toolbar > div:first-child {
+  grid-column: 1;
+  grid-row: 1;
+}
+.studio-save-slot {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  min-width: 0;
+}
+.studio-toolbar > .studio-actions {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+@media (min-width: 1024px) {
+  .studio-toolbar:has(> .studio-actions) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+  }
+  .studio-toolbar > .studio-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .studio-toolbar:has(> .studio-actions) > .studio-save-slot {
+    grid-column: 3;
+  }
+}
+.studio-save-slot .studio-save-button {
+  min-width: 84px;
+  white-space: nowrap;
 }
 .studio-actions {
   display: flex;
@@ -963,8 +993,9 @@ h4 {
     gap: 4px;
   }
   /* 保存中の中断ボタンも狭い画面で押せるように改行を許可する。 */
-  .studio-actions:has(.studio-save-actions > button + button) {
+  .studio-save-slot .studio-save-actions {
     flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .studio-media {
     display: grid;
@@ -1119,7 +1150,7 @@ h4 {
   .studio-feedback .studio-message {
     font-size: 11px;
   }
-  .studio-actions > .studio-save-actions {
+  .studio-save-slot > .studio-save-actions {
     flex: none;
   }
 }

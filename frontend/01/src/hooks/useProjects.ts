@@ -143,9 +143,11 @@ export function useProjects() {
     },
   });
   const removeMutation = useMutation({
-    mutationFn: (p: { id: string; version: string; scope: RequestScope }) => {
+    mutationFn: (p: { id: string; version: string; scope: RequestScope; deleteContents: boolean; onDeleted?: (id: string) => void }) => {
       checkScope(p.scope);
-      return project.remove(p.id, p.version);
+      return p.deleteContents
+        ? project.remove(p.id, p.version, true)
+        : project.remove(p.id, p.version);
     },
 
     retry: false,
@@ -154,8 +156,9 @@ export function useProjects() {
     onError: handleError,
 
     //削除後に一覧と詳細のキャッシュを更新する
-    onSuccess: async (_, { scope }) => {
+    onSuccess: async (_, { id, scope, onDeleted }) => {
       if (!isCurrent(scope)) return;
+      onDeleted?.(id);
       await Promise.all([
         //既存：一覧を再取得する
         client.invalidateQueries({
@@ -190,8 +193,8 @@ export function useProjects() {
       createMutation.mutateAsync({ name, scope: currentScope() }),
     rename: (id: string, version: string, name: string) =>
       renameMutation.mutateAsync({ id, version, name, scope: currentScope() }),
-    remove: (id: string, version: string) =>
-      removeMutation.mutateAsync({ id, version, scope: currentScope() }),
+    remove: (id: string, version: string, deleteContents = false, onDeleted?: (id: string) => void) =>
+      removeMutation.mutateAsync({ id, version, deleteContents, onDeleted, scope: currentScope() }),
   };
 }
 

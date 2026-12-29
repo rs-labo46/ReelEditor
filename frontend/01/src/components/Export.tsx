@@ -68,7 +68,7 @@ export default function Export({ saving, disabled }: Props) {
   ): Promise<void> => {
     if (useStore.getState().user?.id !== user)
       throw new Error("ログイン状態が変わりました");
-    const current = await detail(id);
+    const current = await detail(id, version);
     if (useStore.getState().user?.id !== user)
       throw new Error("ログイン状態が変わりました");
     if (current.project.version !== version)

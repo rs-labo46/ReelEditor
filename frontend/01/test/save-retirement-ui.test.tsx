@@ -12,7 +12,7 @@ const save = vi.fn(async () => {});
 const cancel = vi.fn();
 const active = { id: "1", name: "demo", version: "1", owner: "1" };
 function props(patch: Partial<ReturnType<typeof useSaveEdit>> = {}): ReturnType<typeof useSaveEdit> {
-  return { active, busy: false, note: "", error: "", open: vi.fn(async () => {}), save, cancel, ...patch };
+  return { active, busy: false, note: "", error: "", open: vi.fn(async () => {}), save, cancel, onDeleted: vi.fn(), ...patch };
 }
 beforeEach(() => { vi.clearAllMocks(); submit.mockReset().mockResolvedValue(true); vi.mocked(useRetirement).mockReturnValue({ busy: false, error: "", submit }); useEditStore.getState().replaceEdit({ sources: [], clips: [], revision: 1, savedRevision: 0 }); });
 afterEach(() => { cleanup(); useEditStore.getState().resetEdit(); });

@@ -230,6 +230,20 @@ export function useSaveEdit() {
     }
   };
 
+  // 削除成功後だけ対象プロジェクトのローカル編集と記憶を破棄する。
+  const onDeleted = (id: string) => {
+    if (!userId || useStore.getState().user?.id !== userId) return;
+    forgetProject(userId, id);
+    if (active?.id !== id) return;
+    run.current?.abort();
+    tickets.current.clear();
+    createKey.current = null;
+    setSelected(null);
+    useEditStore.getState().resetEdit();
+    setError("");
+    setNote("プロジェクトを削除しました");
+  };
+
   return {
     active,
     busy,
@@ -237,6 +251,7 @@ export function useSaveEdit() {
     error,
     open,
     save,
+    onDeleted,
     cancel: () => run.current?.abort(),
   };
 }

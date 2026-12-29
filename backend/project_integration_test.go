@@ -88,7 +88,7 @@ func TestProjectAPIIntegration(t *testing.T) {
 	}
 	w := request("GET", "/api/config", "", "", false, 200, "")
 	var cfg model.ConfigResponse
-	if json.Unmarshal(w.Body.Bytes(), &cfg) != nil || cfg.Stage != 4 || !cfg.Saves || !cfg.Reads || cfg.StorageOrigin != "http://localhost:3000" {
+	if json.Unmarshal(w.Body.Bytes(), &cfg) != nil || cfg.Stage != 5 || !cfg.Saves || !cfg.Reads || cfg.StorageOrigin != "http://localhost:3000" {
 		t.Fatal("wrong stage configuration")
 	}
 	w = request("GET", "/api/csrf", "", "", false, 200, "")

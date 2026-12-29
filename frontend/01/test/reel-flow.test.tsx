@@ -21,8 +21,8 @@ import type Export from "../src/components/Export";
 vi.mock("../src/hooks/useAuth", () => ({ default: vi.fn() }));
 vi.mock("../src/hooks/useLocalEdit", () => ({ default: vi.fn() }));
 vi.mock("../src/hooks/useSaveEdit", () => ({ useSaveEdit: vi.fn() }));
-vi.mock("../src/editor/Editor", () => ({ Editor: ({ actions, feedback, blocked, isSaved }: ComponentProps<typeof Editor>) => (
-  <section aria-label="編集連携"><p>{isSaved ? "保存済み" : "未保存"}</p><button disabled={blocked}>編集操作</button>{actions}{feedback}</section>
+vi.mock("../src/editor/Editor", () => ({ Editor: ({ actions, saveAction, feedback, blocked, isSaved }: ComponentProps<typeof Editor>) => (
+  <section aria-label="編集連携"><p>{isSaved ? "保存済み" : "未保存"}</p><button disabled={blocked}>編集操作</button>{saveAction}{actions}{feedback}</section>
 ) }));
 vi.mock("../src/components/ProjectMenu", () => ({ default: ({ active, blocked, onOpen }: ComponentProps<typeof ProjectMenu>) => (
   <button disabled={blocked} onClick={() => { onOpen?.("9"); }}>{active?.name ?? "プロジェクトを開く"}</button>
@@ -46,7 +46,7 @@ function edit(patch: Partial<ReturnType<typeof useLocalEdit>> = {}) {
   vi.mocked(useLocalEdit).mockReturnValue({ edit: empty, busy: false, error: "", apply: vi.fn(), addFiles: vi.fn(async () => {}), cancel, replaceEdit: useEditStore.getState().replaceEdit, ...patch });
 }
 function save(patch: Partial<ReturnType<typeof useSaveEdit>> = {}) {
-  vi.mocked(useSaveEdit).mockReturnValue({ active: null, busy: false, note: "", error: "", open, save: vi.fn(async () => {}), cancel: vi.fn(), ...patch });
+  vi.mocked(useSaveEdit).mockReturnValue({ active: null, busy: false, note: "", error: "", open, save: vi.fn(async () => {}), cancel: vi.fn(), onDeleted: vi.fn(), ...patch });
 }
 function Location() { const { pathname } = useLocation(); return <output aria-label="現在の画面">{pathname}</output>; }
 function setup(path = "/", state?: { sessionExpired: boolean }) {

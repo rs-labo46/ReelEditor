@@ -26,6 +26,7 @@ export default function Save({
       )}
       <button
         type="button"
+        className="btn-primary studio-save-button"
         onClick={() => {
           if (save.active) void save.save();
           else if (canStart) onFirstSave?.();

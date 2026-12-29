@@ -7,6 +7,7 @@ import (
 	"reeleditor/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type IProjectRepository interface {
@@ -61,6 +62,29 @@ func (pr *projectRepository) UpdateProject(ctx context.Context, p *model.Project
 func (pr *projectRepository) DeleteProject(ctx context.Context, p model.Project) error {
 	// 削除後も同じキーの再送で復活させない。表示名は消去する。
 	now := time.Now().UTC()
-	return conn(ctx, pr.db).Model(&model.Project{}).Where("id = ? AND user_id = ?", p.ID, p.UserID).
-		Select("RemovedAt", "Name", "InitialName").Updates(model.Project{RemovedAt: &now, Name: "-", InitialName: "-"}).Error
+	return conn(ctx, pr.db).Transaction(func(db *gorm.DB) error {
+		// 所有者・版番号・未削除を再確認してから、関連データを同じTransactionで消す。
+		result := db.Model(&model.Project{}).Where("id = ? AND user_id = ? AND version = ? AND removed_at IS NULL", p.ID, p.UserID, p.Version).
+			Select("RemovedAt", "Name", "InitialName", "SourceCount", "ClipCount").Updates(model.Project{RemovedAt: &now, Name: "-", InitialName: "-"})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return model.ErrNotFound
+		}
+		if err := db.Where("project_id = ?", p.ID).Delete(&model.Clip{}).Error; err != nil {
+			return err
+		}
+		// 回収済み・検査前の素材も対象にする。動画本体をメモリに読み込まない。
+		var sourceIDs []uint64
+		if err := db.Model(&model.Source{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("project_id = ?", p.ID).Order("id").Pluck("id", &sourceIDs).Error; err != nil {
+			return err
+		}
+		if len(sourceIDs) > 0 {
+			if err := db.Where("source_id IN ?", sourceIDs).Delete(&model.SourceFile{}).Error; err != nil {
+				return err
+			}
+		}
+		return db.Where("project_id = ?", p.ID).Delete(&model.Source{}).Error
+	})
 }

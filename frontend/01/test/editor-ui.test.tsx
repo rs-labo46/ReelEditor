@@ -248,7 +248,7 @@ describe("編集ツールとドラッグ並べ替え", () => {
     expect(changed.clips.map((clip) => clip.id)).toEqual(["c2", "c1"]);
   });
 
-  it("ドラッグ中はクリップが追従し、隣が移動しても編集データを確定しない", () => {
+  it("ドラッグ中は短い移動で隙間なく入れ替え、指を離すまで編集データを確定しない", () => {
     const edit = exampleEdit();
     const apply = vi.fn();
     render(
@@ -281,17 +281,18 @@ describe("編集ツールとドラッグ並べ替え", () => {
     // 8px未満はクリックの誤操作として扱う。
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 224, clientY: 20 });
     expect(first?.style.transform).toBe("");
-    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 270, clientY: 20 });
-    expect(first?.style.transform).toBe("translateX(50px)");
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 243, clientY: 20 });
+    expect(first?.style.transform).toBe("translateX(0px)");
     expect(second?.style.transform).toBe("translateX(0px)");
-    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 350, clientY: 20 });
-    expect(first?.style.transform).toBe("translateX(130px)");
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 244, clientY: 20 });
+    expect(first?.style.transform).toBe("translateX(240px)");
     expect(second?.style.transform).toBe("translateX(-240px)");
     expect(apply).not.toHaveBeenCalled();
     // 一時的な表示を元に戻せることも確認する。
-    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 270, clientY: 20 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 243, clientY: 20 });
+    expect(first?.style.transform).toBe("translateX(0px)");
     expect(second?.style.transform).toBe("translateX(0px)");
-    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 270, clientY: 20 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 243, clientY: 20 });
     expect(first?.style.transform).toBe("");
     expect(apply).not.toHaveBeenCalled();
   });
@@ -574,5 +575,33 @@ it("参照する素材が欠けている場面にはドラッグ操作を表示�
   render(<Timeline edit={e} selected="c2" positionUs={5_000_000} blocked={false} apply={apply} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
   expect(screen.queryByRole("button", { name: "場面1をドラッグして並べ替え" })).toBeNull();
   expect(screen.getByRole("button", { name: "場面2をドラッグして並べ替え" })).toBeTruthy();
+  expect(apply).not.toHaveBeenCalled();
+});
+
+
+it("24pxの横ドラッグで入れ替えを表示し、指を離したら一度だけ確定する", () => {
+  const edit = exampleEdit();
+  const apply = vi.fn<(fn: (state: EditState) => EditState) => void>();
+  const onSelect = vi.fn();
+  render(<Timeline edit={edit} selected="c1" positionUs={0} blocked={false} apply={apply} onSelect={onSelect} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  const handle = screen.getByRole("button", { name: "場面1をドラッグして並べ替え" });
+  fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 20 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 224, clientY: 20 });
+  expect(handle.closest<HTMLElement>("[data-clip-index]")?.style.transform).toBe("translateX(240px)");
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 224, clientY: 20 });
+  expect(apply).toHaveBeenCalledOnce();
+  expect(apply.mock.calls[0][0](edit).clips.map(clip => clip.id)).toEqual(["c2", "c1"]);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith("c1", 5_000_000);
+});
+
+it("縦方向の移動だけではドラッグの入れ替えを開始しない", () => {
+  const apply = vi.fn();
+  render(<Timeline edit={exampleEdit()} selected="c1" positionUs={0} blocked={false} apply={apply} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  const handle = screen.getByRole("button", { name: "場面1をドラッグして並べ替え" });
+  fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 20 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 204, clientY: 100 });
+  expect(handle.closest<HTMLElement>("[data-clip-index]")?.style.transform).toBe("");
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 204, clientY: 100 });
   expect(apply).not.toHaveBeenCalled();
 });

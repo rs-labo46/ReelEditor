@@ -33,6 +33,11 @@ func (s *routeProjectStub) GetProjectByID(_ context.Context, session model.Sessi
 	s.session = session
 	return model.ProjectDetail{Project: model.Project{ID: id, Name: "test", Version: 1}}, nil
 }
+func (s *routeProjectStub) GetForExport(_ context.Context, session model.Session, id, version uint64) (model.ProjectDetail, error) {
+	s.calls++
+	s.session = session
+	return model.ProjectDetail{Project: model.Project{ID: id, Name: "test", Version: version}}, nil
+}
 func (s *routeProjectStub) CreateProject(_ context.Context, session model.Session, in model.CreateProjectInput) (model.Project, bool, error) {
 	s.calls++
 	s.session = session
@@ -43,7 +48,7 @@ func (s *routeProjectStub) UpdateProject(_ context.Context, session model.Sessio
 	s.session = session
 	return model.Project{ID: id, Name: in.Name, Version: in.Version + 1}, nil
 }
-func (s *routeProjectStub) DeleteProject(_ context.Context, session model.Session, _ uint64, _ model.VersionInput) error {
+func (s *routeProjectStub) DeleteProject(_ context.Context, session model.Session, _ uint64, _ model.DeleteProjectInput) error {
 	s.calls++
 	s.session = session
 	return nil
@@ -81,6 +86,10 @@ func TestProjectRoutes(t *testing.T) {
 	}{
 		{"list", "GET", "/api/projects", "", valid, false, false, 200, "", 1},
 		{"detail", "GET", "/api/projects/1", "", valid, false, false, 200, "", 1},
+		{"export detail", "GET", "/api/projects/1?export_version=1", "", valid, false, false, 200, "", 1},
+		{"anonymous export", "GET", "/api/projects/1?export_version=1", "", "", false, false, 401, "AUTH_REQUIRED", 0},
+		{"stale export", "GET", "/api/projects/1?export_version=1", "", stale, false, false, 401, "AUTH_REQUIRED", 0},
+		{"invalid export version", "GET", "/api/projects/1?export_version=0", "", valid, false, false, 400, "INVALID_INPUT", 0},
 		{"create", "POST", "/api/projects", `{"name":"test","create_key":"request-1"}`, valid, true, false, 201, "", 1},
 		{"rename", "PATCH", "/api/projects/1", `{"name":"new","version":"1"}`, valid, true, false, 200, "", 1},
 		{"delete", "DELETE", "/api/projects/1", `{"version":"1"}`, valid, true, false, 204, "", 1},

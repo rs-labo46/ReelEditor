@@ -164,7 +164,7 @@ describe("Projects画面", () => {
 
     confirm.mockReturnValue(true);
     fireEvent.click(button);
-    await waitFor(() => expect(project.remove).toHaveBeenCalledWith("1", "1"));
+    await waitFor(() => expect(project.remove).toHaveBeenCalledWith("1", "1", true));
   });
 
   it("取得失敗時はエラーと一覧の再取得ボタンを表示する", async () => {
@@ -204,7 +204,7 @@ it("詳細表示中のプロジェクトを削除したら詳細を閉じる", a
   vi.mocked(project.list).mockResolvedValue({ ...list, projects: [], used_slots: 0 });
   fireEvent.click(screen.getByRole("button", { name: "削除" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "プロジェクト詳細" })).toBeNull());
-  expect(project.remove).toHaveBeenCalledExactlyOnceWith("1", "1");
+  expect(project.remove).toHaveBeenCalledExactlyOnceWith("1", "1", true);
 });
 it.each([null, "   "])("名前変更を取り消すか空白の場合は通信しない: %s", async value => {
   vi.spyOn(window, "prompt").mockReturnValue(value);
@@ -239,4 +239,26 @@ it("編集中のプロジェクトを識別し、詳細を閉じても現在の�
   expect(screen.queryByRole("region", { name: "プロジェクト詳細" })).toBeNull();
   expect(screen.getByText("編集中")).toBeTruthy();
   expect(project.detail).toHaveBeenCalledOnce();
+});
+
+it("動画入りの編集中プロジェクトは確認後のみ削除し、成功後に通知する", async () => {
+  const full = { ...sample, source_count: 1, clip_count: 1 };
+  vi.mocked(project.list).mockResolvedValue({ ...list, projects: [full] });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const onDeleted = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
+  render(<MemoryRouter><QueryClientProvider client={client}><Projects activeId="1" onDeleted={onDeleted} /></QueryClientProvider></MemoryRouter>);
+  const button = await screen.findByRole("button", { name: "削除" });
+  fireEvent.click(button);
+  expect(confirm.mock.calls[0][0]).toContain("未保存の変更");
+  expect(project.remove).not.toHaveBeenCalled();
+  confirm.mockReturnValue(true);
+  vi.mocked(project.remove).mockRejectedValueOnce(new Error("削除失敗"));
+  fireEvent.click(button);
+  await screen.findByText("削除失敗");
+  expect(onDeleted).not.toHaveBeenCalled();
+  await waitFor(() => expect(button).toHaveProperty("disabled", false));
+  fireEvent.click(button);
+  await waitFor(() => expect(onDeleted).toHaveBeenCalledExactlyOnceWith("1"));
+  expect(project.remove).toHaveBeenLastCalledWith("1", "1", true);
 });

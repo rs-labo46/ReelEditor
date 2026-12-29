@@ -193,7 +193,81 @@ func TestProjectConcurrentCreateAndRename(t *testing.T) {
 	if detail.Project.Version != 2 || detail.Sources == nil || len(detail.Sources) != 0 || detail.Clips == nil || len(detail.Clips) != 0 {
 		t.Fatal("wrong final version or empty detail")
 	}
-	must(t, pu.DeleteProject(ctx, s, first.ID, model.VersionInput{Version: 2}))
+	must(t, pu.DeleteProject(ctx, s, first.ID, model.DeleteProjectInput{Version: 2}))
 	_, _, err = pu.CreateProject(ctx, s, model.CreateProjectInput{Name: first.InitialName, CreateKey: first.CreateKey})
 	wantErr(t, err, model.ErrKey)
+}
+
+// 動画本体を含む削除の途中でDBが失敗した場合も、すべてのデータを保持する。
+func TestProjectDeleteContentsRollback(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	ur := repository.NewUserRepository(db)
+	pr := repository.NewProjectRepository(db)
+	sr := repository.NewSourceRepository(db)
+	pu := usecase.NewProjectUsecase(pr, sr, validator.NewProjectValidator(), ur, repository.NewTransaction(db))
+	u := model.User{Name: "Owner", Email: "delete@example.test", PasswordHash: "test-only", Status: "active"}
+	must(t, ur.CreateUser(ctx, &u))
+	session := model.Session{UserID: u.ID, Version: u.TokenVersion}
+	p, _, err := pu.CreateProject(ctx, session, model.CreateProjectInput{Name: "delete", CreateKey: "delete-key"})
+	must(t, err)
+	keep, _, err := pu.CreateProject(ctx, session, model.CreateProjectInput{Name: "keep", CreateKey: "keep-key"})
+	must(t, err)
+	src := model.Source{ProjectID: p.ID, RequestKey: "source-key", OriginalName: "video.mp4", State: "ready"}
+	must(t, sr.CreateSource(ctx, &src))
+	must(t, sr.SaveFile(ctx, model.SourceFile{SourceID: src.ID, Data: []byte("video")}))
+	old := model.Source{ProjectID: p.ID, RequestKey: "old-key", OriginalName: "old.mp4", State: "expired", DeletePending: true}
+	must(t, sr.CreateSource(ctx, &old))
+	must(t, sr.SaveFile(ctx, model.SourceFile{SourceID: old.ID, Data: []byte("old")}))
+	other := model.Source{ProjectID: keep.ID, RequestKey: "other-key", OriginalName: "keep.mp4", State: "ready"}
+	must(t, sr.CreateSource(ctx, &other))
+	must(t, sr.SaveFile(ctx, model.SourceFile{SourceID: other.ID, Data: []byte("keep")}))
+	must(t, sr.ReplaceClips(ctx, p.ID, []model.Clip{{ProjectID: p.ID, SourceID: src.ID, Position: 1, EndUS: 1000000, CropX: 5000, CropY: 5000}}))
+	p.SourceCount, p.ClipCount = 1, 1
+	must(t, pr.UpdateProject(ctx, &p))
+	must(t, db.Exec(`CREATE FUNCTION refuse_source_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END; $$`).Error)
+	must(t, db.Exec(`CREATE TRIGGER refuse_source_delete BEFORE DELETE ON sources FOR EACH ROW EXECUTE FUNCTION refuse_source_delete()`).Error)
+	in := model.DeleteProjectInput{Version: p.Version, DeleteContents: true}
+	if err := pu.DeleteProject(ctx, session, p.ID, in); err == nil {
+		t.Fatal("expected DB failure")
+	}
+	detail, err := pu.GetProjectByID(ctx, session, p.ID)
+	must(t, err)
+	if len(detail.Clips) != 1 || len(detail.Sources) != 1 {
+		t.Fatal("rollback lost editing data")
+	}
+	for _, id := range []uint64{src.ID, old.ID} {
+		_, err := sr.GetFile(ctx, id)
+		must(t, err)
+	}
+	must(t, db.Exec(`DROP TRIGGER refuse_source_delete ON sources`).Error)
+	must(t, pu.DeleteProject(ctx, session, p.ID, in))
+	var count int64
+	must(t, db.Model(&model.Source{}).Where("project_id = ?", p.ID).Count(&count).Error)
+	if count != 0 {
+		t.Fatal("source rows retained")
+	}
+	for _, id := range []uint64{src.ID, old.ID} {
+		_, err := sr.GetFile(ctx, id)
+		wantErr(t, err, model.ErrNotFound)
+	}
+	clips, err := sr.GetClips(ctx, p.ID)
+	must(t, err)
+	if len(clips) != 0 {
+		t.Fatal("clips retained")
+	}
+	kept, err := sr.GetFile(ctx, other.ID)
+	must(t, err)
+	if string(kept) != "keep" {
+		t.Fatal("other project's bytes changed")
+	}
+	tomb, err := pr.GetByKey(ctx, u.ID, p.CreateKey)
+	must(t, err)
+	if tomb.RemovedAt == nil || tomb.SourceCount != 0 || tomb.ClipCount != 0 {
+		t.Fatal("invalid tombstone")
+	}
+	_, _, err = pu.CreateProject(ctx, session, model.CreateProjectInput{Name: "delete", CreateKey: "delete-key"})
+	wantErr(t, err, model.ErrKey)
+	_, _, err = pu.CreateProject(ctx, session, model.CreateProjectInput{Name: "new", CreateKey: "new-key-1"})
+	must(t, err)
 }

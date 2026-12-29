@@ -274,3 +274,19 @@ it("編集保存後に不要素材削除が失敗した場合は確認済み版�
   expect(result.current.active?.version).toBe("6");
   expect(useEditStore.getState().edit.savedRevision).toBe(1);
 });
+
+it("削除成功後は対象の編集・保存先・最後の記憶だけを初期化する", async () => {
+  const { result } = setup();
+  const loaded: EditState = { ...empty, sources: [{ localId: "db:2", file: new File(["1234"], "a.mp4"), url: "blob:deleted", info }] };
+  vi.mocked(loadEdit).mockResolvedValue(loaded);
+  await act(async () => { await result.current.open("1"); });
+  act(() => result.current.onDeleted("2"));
+  expect(result.current.active?.id).toBe("1");
+  expect(useEditStore.getState().edit).toBe(loaded);
+  expect(lastProject("1")).toBe("1");
+  act(() => result.current.onDeleted("1"));
+  expect(result.current.active).toBeNull();
+  expect(useEditStore.getState().edit.sources).toHaveLength(0);
+  expect(revoke).toHaveBeenCalledWith("blob:deleted");
+  expect(lastProject("1")).toBeNull();
+});

@@ -5,9 +5,15 @@ export type ClipBounds = {
   right: number;
 };
 
+// 隣のクリップに少し入った時点で入れ替える。長いクリップでも24pxで反応する。
+const SWAP_DISTANCE = 24;
+
+function swapDistance(target: ClipBounds): number {
+  return Math.min(SWAP_DISTANCE, (target.right - target.left) / 4);
+}
+
 // 元の位置を基準に、ドラッグ中の移動先と表示用の移動量を計算する。
-// 動かしたクリップの進行方向の端が、
-// 隣のクリップの中央に達したら移動先を切り替える。
+// 進行方向の端が隣のクリップの判定位置に達したら、隙間を作らずに並べる。
 export function dragPreview(
   bounds: readonly ClipBounds[],
   from: number,
@@ -18,24 +24,23 @@ export function dragPreview(
   const last = bounds[bounds.length - 1];
 
   // タイムラインの外へクリップが飛び出さないようにする。
-  const offset = Math.max(
+  const distance = Math.max(
     first.left - active.left,
     Math.min(last.right - active.right, delta),
   );
 
   let to = from;
   let shift = 0;
+  let offset = 0;
 
   // 右方向へのドラッグ
-  if (offset > 0) {
+  if (distance > 0) {
     for (let index = from + 1; index < bounds.length; index++) {
       const target = bounds[index];
 
-      // 移動先のクリップの中央を計算する。
-      const center = (target.left + target.right) / 2;
-
-      // 中央に達するまでは入れ替えない。
-      if (active.right + offset < center) break;
+      // 隣のクリップに少し入ったら移動先を切り替える。
+      if (active.right + distance < target.left + swapDistance(target))
+        break;
 
       to = index;
     }
@@ -43,18 +48,18 @@ export function dragPreview(
     // 通過したクリップを左へずらす。
     if (to > from) {
       shift = active.left - bounds[from + 1].left;
+      // ドラッグ中も移動先に揃え、途中に大きな空白を作らない。
+      offset = bounds[to].right - active.right;
     }
 
     // 左方向へのドラッグ
-  } else if (offset < 0) {
+  } else if (distance < 0) {
     for (let index = from - 1; index >= 0; index--) {
       const target = bounds[index];
 
-      // 移動先のクリップの中央を計算する。
-      const center = (target.left + target.right) / 2;
-
-      // 中央に達するまでは入れ替えない。
-      if (active.left + offset > center) break;
+      // 左方向も同じ判定距離で入れ替える。
+      if (active.left + distance > target.right - swapDistance(target))
+        break;
 
       to = index;
     }
@@ -62,6 +67,7 @@ export function dragPreview(
     // 通過したクリップを右へずらす。
     if (to < from) {
       shift = active.right - bounds[from - 1].right;
+      offset = bounds[to].left - active.left;
     }
   }
 

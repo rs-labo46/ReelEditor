@@ -145,11 +145,39 @@ export const projectHandlers = [
       return failure(400, "INVALID_INPUT", "IDが不正です");
     }
 
+    const versions = new URL(request.url).searchParams.getAll("export_version");
+    const exportVersion = mockStage() >= 5 && versions.length > 0 ? versions[0] : undefined;
+    if (
+      exportVersion !== undefined &&
+      (versions.length !== 1 ||
+        !/^[1-9][0-9]{0,18}$/.test(exportVersion) ||
+        BigInt(exportVersion) > 9223372036854775807n)
+    )
+      return failure(400, "INVALID_INPUT", "版番号が不正です");
+
     //本人が所有するプロジェクトだけを取得する
     const project = projectFor(id, projectId);
 
     if (!project) {
       return failure(404, "NOT_FOUND", "プロジェクトが見つかりません");
+    }
+
+    if (exportVersion !== undefined) {
+      const version = exportVersion;
+      if (version !== project.version)
+        return failure(409, "VERSION_CONFLICT", "保存内容が更新されています");
+      const clips = mock.clips.get(projectId) ?? [];
+      const ready = clips.every((clip) => {
+        const src = mock.sources.get(clip.source_id);
+        return (
+          src?.projectID === projectId &&
+          src.state === "ready" &&
+          !src.delete_pending &&
+          src.sha256 !== null
+        );
+      });
+      if (clips.length === 0 || !ready)
+        return failure(409, "EXPORT_NOT_READY", "書き出せる場面がありません");
     }
 
     //素材数とクリップ数を最新の状態から計算して返す
@@ -170,7 +198,7 @@ export const projectHandlers = [
     );
   }),
 
-  //空のプロジェクトを削除するAPI
+  //空のプロジェクト、または削除意思を明示したプロジェクトを削除するAPI
   http.delete("/api/projects/:projectId", async ({ request, params }) => {
     //ログインとBearer Tokenを確認する
     const id = userId(request);
@@ -193,7 +221,8 @@ export const projectHandlers = [
     }
     //リクエストBodyの番号を検証する
     const body = input(await request.json().catch(() => null));
-    if (typeof body?.version !== "string") {
+    if (typeof body?.version !== "string" ||
+      (body.delete_contents != null && typeof body.delete_contents !== "boolean")) {
       return failure(400, "INVALID_INPUT", "番号が不正です");
     }
     //古い番号による削除を防止する
@@ -202,7 +231,7 @@ export const projectHandlers = [
     }
     //素材とクリップの最新件数を取得する
     const current = projectView(project);
-    if (current.source_count > 0 || current.clip_count > 0) {
+    if (body.delete_contents !== true && (current.source_count > 0 || current.clip_count > 0)) {
       return failure(
         409,
         "PROJECT_NOT_EMPTY",
@@ -213,6 +242,12 @@ export const projectHandlers = [
     mock.projects.delete(projectId);
     mock.owners.delete(projectId);
     mock.clips.delete(projectId);
+    for (const [sourceId, source] of mock.sources) {
+      if (source.projectID === projectId) mock.sources.delete(sourceId);
+    }
+    for (const key of mock.sourceRequests.keys()) {
+      if (key.startsWith(`${id}:${projectId}:`)) mock.sourceRequests.delete(key);
+    }
     //成功時はレスポンス本文なしの204を返す
     return new HttpResponse(null, { status: 204 });
   }),

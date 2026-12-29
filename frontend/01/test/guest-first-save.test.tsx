@@ -87,6 +87,7 @@ it.each([false, true])("ゲスト保存から認証へ進み、同じFileと編�
   rememberProject(user.id, "99");
   vi.mocked(signup ? auth.signUp : auth.login).mockImplementationOnce(async () => { useStore.getState().setUser(user); return user; });
   const before = await app();
+  expect(screen.getByRole("button", { name: "保存する" }).closest(".studio-save-slot")).not.toBeNull();
   clickSave(); await screen.findByRole("region", { name: "ログイン" });
   expect(window.location.pathname).toBe("/login"); expect(useEditStore.getState().edit).toBe(before);
   expect(projects.create).not.toHaveBeenCalled(); expect(saveEdit).not.toHaveBeenCalled();
@@ -94,6 +95,7 @@ it.each([false, true])("ゲスト保存から認証へ進み、同じFileと編�
   await authForm(signup);
   const dialog = await saveDialog();
   expect(window.location.pathname).toBe("/"); expect(useEditStore.getState().edit).toBe(before);
+  expect(document.querySelector(".studio-save-slot .studio-save-button")).not.toBeNull();
   expect(loadEdit).not.toHaveBeenCalled(); expect(projects.create).not.toHaveBeenCalled();
   submitDialog(dialog);
   await screen.findByText("編集内容を保存しました");

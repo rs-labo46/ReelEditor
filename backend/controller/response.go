@@ -14,7 +14,7 @@ import (
 
 type requestBody interface {
 	model.LoginInput | model.SignupInput | model.CreateProjectInput |
-		model.RenameProjectInput | model.VersionInput | model.ReserveInput |
+		model.RenameProjectInput | model.VersionInput | model.DeleteProjectInput | model.ReserveInput |
 		model.EditInput
 }
 
@@ -56,7 +56,7 @@ func ErrorHandler(err error, c echo.Context) {
 		case "NOT_FOUND":
 			status = 404
 		case "EMAIL_USED", "PROJECT_LIMIT", "VERSION_CONFLICT", "PROJECT_NOT_EMPTY", "IDEMPOTENCY_CONFLICT",
-			"SOURCE_LIMIT", "SOURCE_IN_USE", "ALREADY_UPLOADED":
+			"SOURCE_LIMIT", "SOURCE_IN_USE", "ALREADY_UPLOADED", "EXPORT_NOT_READY":
 			status = 409
 		case "SOURCE_TOO_LARGE":
 			status = 413

@@ -15,6 +15,7 @@ export function Editor({
   blocked,
   isSaved,
   actions,
+  saveAction,
   feedback,
 }: {
   edit: EditState;
@@ -23,6 +24,7 @@ export function Editor({
   blocked: boolean;
   isSaved: boolean;
   actions?: ReactNode;
+  saveAction?: ReactNode;
   feedback?: ReactNode;
 }) {
   //タイムラインで選択したクリップのIDを保持する
@@ -70,6 +72,7 @@ export function Editor({
             ● {isSaved ? "保存済み" : "未保存"}
           </span>
         </div>
+        {saveAction && <div className="studio-save-slot">{saveAction}</div>}
         {actions && <div className="studio-actions">{actions}</div>}
       </header>
       {feedback && (
