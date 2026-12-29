@@ -15,6 +15,7 @@ type IUserRepository interface {
 	GetByID(context.Context, uint64) (model.User, error)
 	LockUser(context.Context, uint64) (model.User, error)
 	IncrementTokenVersion(context.Context, uint64) error
+	DeleteRetired(context.Context) error
 }
 
 type userRepository struct{ db *gorm.DB }
@@ -51,4 +52,21 @@ func (ur *userRepository) LockUser(ctx context.Context, id uint64) (model.User, 
 func (ur *userRepository) IncrementTokenVersion(ctx context.Context, id uint64) error {
 	return conn(ctx, ur.db).Model(&model.User{}).Where("id = ?", id).
 		UpdateColumn("token_version", gorm.Expr("token_version + 1")).Error
+}
+
+func (ur *userRepository) MarkDeleting(ctx context.Context, id uint64) error {
+	result := conn(ctx, ur.db).Model(&model.User{}).Where("id = ? AND status = ?", id, "active").Update("status", "deleting")
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return model.ErrAuth
+	}
+	return nil
+}
+
+func (ur *userRepository) DeleteRetired(ctx context.Context) error {
+	return conn(ctx, ur.db).Exec(`DELETE FROM users WHERE status='deleting' AND id IN (
+ SELECT id FROM users WHERE status='deleting' ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED
+ )`).Error
 }

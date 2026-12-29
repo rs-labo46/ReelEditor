@@ -38,3 +38,10 @@ type Session struct {
 }
 
 func (u User) Response() UserResponse { return UserResponse{u.ID, u.Name, u.Email} }
+
+type RetireInput struct {
+	Password string `json:"password"`
+	Confirm  bool   `json:"confirm"`
+}
+
+var ErrPassword = &AppError{"PASSWORD_MISMATCH", "パスワードが一致しません"}
