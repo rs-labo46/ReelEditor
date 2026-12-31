@@ -19,6 +19,7 @@ type IUserController interface {
 	Refresh(c echo.Context) error
 	Me(c echo.Context) error
 	Logout(c echo.Context) error
+	Retire(c echo.Context) error
 }
 
 // Usecaseへの依存関係と実行環境を保持
@@ -261,4 +262,16 @@ func (uc *userController) clearRefreshCookie(c echo.Context) {
 		"",
 		time.Unix(1, 0),
 	)
+}
+
+func (uc *userController) Retire(c echo.Context) error {
+	var in model.RetireInput
+	if err := decode(c, &in); err != nil {
+		return err
+	}
+	if err := uc.uu.Retire(c.Request().Context(), session(c), in); err != nil {
+		return err
+	}
+	uc.clearRefreshCookie(c)
+	return c.JSON(http.StatusAccepted, map[string]string{"status": "deleting"})
 }

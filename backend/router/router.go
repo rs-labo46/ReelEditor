@@ -145,3 +145,15 @@ func SourceRoutes(sc controller.ISourceController) Register {
 		storage.GET("/:sourceId", sc.Read)
 	}
 }
+
+// 退会には本人確認が必要なため、認証済みのルートに登録する。
+// 15分間のリクエスト数を、IPアドレスごとに30回、ユーザーごとに5回までに制限する。
+func RetirementRoutes(uc controller.IUserController) Register {
+	return func(_ *echo.Echo, auth *echo.Group, rl *middleware.RateLimitMiddleware) {
+		auth.DELETE("/me", uc.Retire,
+			echomw.BodyLimit("16KiB"),
+			rl.IPLimiter("retire", 30, 15*time.Minute),
+			rl.UserLimiter("retire-user", 5, 15*time.Minute),
+		)
+	}
+}

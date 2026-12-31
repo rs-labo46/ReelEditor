@@ -185,3 +185,29 @@ func TestErrorHandler(t *testing.T) {
 		}
 	}
 }
+
+func (s *controllerAuth) Retire(context.Context, model.Session, model.RetireInput) error {
+	s.calls++
+	return s.err
+}
+
+func TestRetireCookie(t *testing.T) {
+	for _, production := range []bool{true, false} {
+		stub := &controllerAuth{}
+		uc := NewUserController(stub, production)
+		bad, _ := newContext(`{"password":"testing","confirm":true,"id":"2"}`, "application/json")
+		if err := uc.Retire(bad); !errors.Is(err, model.ErrInvalid) || stub.calls != 0 {
+			t.Fatal("退会対象を入力から指定できません")
+		}
+		c, w := newContext(`{"password":"testing","confirm":true}`, "application/json")
+		if err := uc.Retire(c); err != nil || w.Code != http.StatusAccepted || stub.calls != 1 {
+			t.Fatalf("退会受付 = %d, %v", w.Code, err)
+		}
+		checkCookie(t, w, production, true)
+		stub.err = model.ErrPassword
+		c, w = newContext(`{"password":"wrong","confirm":true}`, "application/json")
+		if err := uc.Retire(c); !errors.Is(err, model.ErrPassword) || len(w.Result().Cookies()) != 0 {
+			t.Fatal("失敗時にCookieを変更しました")
+		}
+	}
+}

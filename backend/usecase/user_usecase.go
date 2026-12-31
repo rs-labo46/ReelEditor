@@ -39,6 +39,7 @@ type IUserUsecase interface {
 	Login(context.Context, model.LoginInput) (AuthTokens, error)
 	Refresh(context.Context, string) (AuthTokens, error)
 	Logout(context.Context, model.Session) error
+	Retire(context.Context, model.Session, model.RetireInput) error
 	ValidateTokenVersion(context.Context, model.Session) (model.UserResponse, error)
 }
 
@@ -523,4 +524,31 @@ func (uu *userUsecase) ValidateTokenVersion(
 
 	// パスワードハッシュなどを含まない公開用情報を返す。
 	return u.Response(), nil
+}
+
+// 画面での2段階確認後、本人のパスワードを照合する。失効と退会受付は同時に確定する。
+func (uu *userUsecase) Retire(ctx context.Context, s model.Session, in model.RetireInput) error {
+	if !in.Confirm || in.Password == "" || len(in.Password) > 72 {
+		return model.ErrInvalid
+	}
+	u, err := uu.ur.GetByID(ctx, s.UserID)
+	if err = checkSession(u, s, err); err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
+		return model.ErrPassword
+	}
+	return uu.tx.Within(ctx, func(ctx context.Context) error {
+		current, err := uu.ur.LockUser(ctx, s.UserID)
+		if err = checkSession(current, s, err); err != nil {
+			return err
+		}
+		if current.PasswordHash != u.PasswordHash {
+			return model.ErrAuth
+		}
+		if err := uu.revokeAll(ctx, s.UserID); err != nil {
+			return err
+		}
+		return uu.ur.MarkDeleting(ctx, s.UserID)
+	})
 }

@@ -15,7 +15,7 @@ import (
 type requestBody interface {
 	model.LoginInput | model.SignupInput | model.CreateProjectInput |
 		model.RenameProjectInput | model.VersionInput | model.DeleteProjectInput | model.ReserveInput |
-		model.EditInput
+		model.EditInput | model.RetireInput
 }
 
 // 1つのJSONだけを受け取り、想定外のフィールドを拒否する。
@@ -49,7 +49,7 @@ func ErrorHandler(err error, c echo.Context) {
 		switch app.Code {
 		case "INVALID_INPUT":
 			status = 400
-		case "AUTH_REQUIRED", "AUTH_FAILED":
+		case "AUTH_REQUIRED", "AUTH_FAILED", "PASSWORD_MISMATCH":
 			status = 401
 		case "CSRF_INVALID", "UPLOAD_FORBIDDEN", "READ_FORBIDDEN":
 			status = 403

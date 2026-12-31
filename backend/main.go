@@ -135,7 +135,7 @@ func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) 
 	// ConfigController
 	configController := controller.NewConfigController(
 		model.ConfigResponse{
-			Stage:         5,
+			Stage:         6,
 			MinPassword:   validator.MinPassword,
 			StorageOrigin: c.Origin,
 			Saves:         true,
@@ -171,9 +171,15 @@ func newAPI(conn *gorm.DB, c config.Config) (*echo.Echo, func(context.Context)) 
 		c.Production,
 		router.ProjectRoutes(projectController),
 		router.SourceRoutes(sourceController),
+		router.RetirementRoutes(userController),
 	)
 	return e, func(ctx context.Context) {
-		cleanup(ctx, rateLimitRepository, refreshTokenRepository, sourceRepository.Expire)
+		cleanup(ctx, rateLimitRepository, refreshTokenRepository,
+			sourceRepository.Expire,
+			func(ctx context.Context, _ time.Time) error {
+				return userRepository.DeleteRetired(ctx)
+			},
+		)
 	}
 }
 

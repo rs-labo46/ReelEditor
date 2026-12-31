@@ -89,3 +89,26 @@ func TestExtractEmail(t *testing.T) {
 		})
 	}
 }
+
+func TestRetirementUserLimiter(t *testing.T) {
+	spy := &rateSpy{}
+	mw := NewRateLimitMiddleware(spy)
+	calls := 0
+	limit := mw.UserLimiter("retire-user", 5, 15*time.Minute)(func(echo.Context) error {
+		calls++
+		return nil
+	})
+	c := echo.New().NewContext(httptest.NewRequest(http.MethodDelete, "/api/me", nil), httptest.NewRecorder())
+	if err := limit(c); !errors.Is(err, model.ErrAuth) || len(spy.keys) != 0 || calls != 0 {
+		t.Fatal("認証情報なしで退会処理を呼び出しました")
+	}
+	c.Set("session", model.Session{UserID: 42})
+	if err := limit(c); err != nil || len(spy.keys) != 1 || spy.keys[0] != "42" || spy.actions[0] != "retire-user" || calls != 1 {
+		t.Fatal("認証済みの利用者IDによる回数制限が機能していません")
+	}
+	spy.failAt, spy.err = 2, model.ErrLimited
+	c.Request().RemoteAddr = "192.0.2.30:5000"
+	if err := limit(c); !errors.Is(err, model.ErrLimited) || calls != 1 || len(spy.keys) != 2 || spy.keys[1] != "42" || c.Response().Header().Get("Retry-After") != "12" {
+		t.Fatal("接続元の変更後も同じ利用者の試行回数を制限する必要があります")
+	}
+}

@@ -128,3 +128,19 @@ func extractEmailFromJSONBody(c echo.Context) (string, error) {
 
 	return email, nil
 }
+
+// 認証済みAPIでは、接続元が変わっても同じ利用者の試行回数を制限する。
+func (m *RateLimitMiddleware) UserLimiter(action string, limit int, period time.Duration) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			s, ok := c.Get("session").(model.Session)
+			if !ok || s.UserID == 0 {
+				return model.ErrAuth
+			}
+			if err := m.check(c, action, strconv.FormatUint(s.UserID, 10), limit, period); err != nil {
+				return err
+			}
+			return next(c)
+		}
+	}
+}

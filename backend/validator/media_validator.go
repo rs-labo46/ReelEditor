@@ -231,10 +231,16 @@ func (m *mediaValidator) Inspect(ctx context.Context, data []byte) (model.MediaI
 	// ユーザーが送ったファイル名はパスにも引数にも使わない。
 	file, err := os.CreateTemp("", "reel-*.mp4")
 	if err != nil {
-		return empty, err
+		return empty, model.ErrUnavailable
 	}
 	defer os.Remove(file.Name())
-	_, err = file.Write(data)
+	return inspectTempFile(ctx, file, data)
+}
+
+// ffprobe が書き込み途中の動画を読み込まないよう、一時ファイルを閉じてから検査する。
+func inspectTempFile(ctx context.Context, file *os.File, data []byte) (model.MediaInfo, error) {
+	var empty model.MediaInfo
+	_, err := file.Write(data)
 	closeErr := file.Close()
 	if err != nil || closeErr != nil {
 		return empty, model.ErrUnavailable
