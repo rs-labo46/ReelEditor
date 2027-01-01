@@ -209,4 +209,74 @@ it("フレーム表示時刻を進捗へ反映し、終端で監視を解除す�
   expect(progress).toHaveBeenLastCalledWith(4_000_000);
   expect(cancel).toHaveBeenCalledWith(7);
   expect(request).toHaveBeenCalledTimes(2);
+  // キャンセル直前に配送されていた古いフレーム通知でも、完了済みの進捗を変更しない。
+  const count = progress.mock.calls.length;
+  await act(async () => { callback?.(0, frame(3)); });
+  expect(progress).toHaveBeenCalledTimes(count);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("再生が終わりました")).toBeTruthy();
+});
+
+it("タブが表示されたままなら再生を停止しない", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  render(<Preview edit={edit()} selected="c1" blocked={false} />);
+  await waitFor(() => expect(primary().style.visibility).toBe("visible"));
+  fireEvent.click(playButton());
+  await screen.findByText("再生中");
+  const pauses = vi.mocked(HTMLMediaElement.prototype.pause).mock.calls.length;
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.getByText("再生中")).toBeTruthy();
+  expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(pauses);
+});
+
+it("再生時刻の設定がブラウザに拒否されたらプレビューを表示しない", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(() => { throw new DOMException("seek failed", "InvalidStateError"); });
+  render(<Preview edit={edit()} selected="c1" blocked={false} seekTo={{ positionUs: 2_000_000, requestId: 1 }} />);
+  await act(async () => {});
+  expect(primary().style.visibility).toBe("hidden");
+  expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+});
+
+it("次の場面の先読みが一度失敗しても切替時にシークをやり直す", async () => {
+  const e = edit();
+  e.clips[0].endUs = 2_000_000;
+  e.sources.push({ ...e.sources[0], localId: "s2", url: "blob:second" });
+  e.clips.push({ ...e.clips[0], id: "c2", sourceId: "s2", startUs: 1_000_000, endUs: 3_000_000 });
+  const setter = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime")?.set;
+  if (!setter) throw new Error("currentTime setter unavailable");
+  let secondSeek = 0;
+  vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value: number) {
+    if (this.getAttribute("src") === "blob:second" && value === 1) {
+      secondSeek++;
+      if (secondSeek === 1) throw new Error("一時的な先読み失敗");
+    }
+    setter.call(this, value);
+    queueMicrotask(() => this.dispatchEvent(new Event("seeked")));
+  });
+  vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(async function (this: HTMLMediaElement) {
+    this.currentTime = this.getAttribute("src") === "blob:second" ? 3 : 2;
+  });
+  const progress = vi.fn();
+  render(<Preview edit={e} selected="c1" blocked={false} onProgress={progress} />);
+  await waitFor(() => expect(primary().style.visibility).toBe("visible"));
+  fireEvent.click(playButton());
+  await screen.findByText("再生が終わりました");
+  expect(secondSeek).toBe(2);
+  expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+  expect(progress).toHaveBeenLastCalledWith(4_000_000);
+});
+
+
+it("初期フレームの準備中に再生を始めても初期表示が再生状態を上書きしない", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(0);
+  const progress = vi.fn();
+  render(<Preview edit={edit()} selected="c1" blocked={false} onProgress={progress} />);
+  expect(primary().style.visibility).toBe("hidden");
+  fireEvent.click(playButton());
+  fireEvent(primary(), new Event("loadeddata"));
+  await screen.findByText("再生中");
+  expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+  expect(primary().style.visibility).toBe("visible");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "一時停止" })); });
+  expect(screen.getByText("一時停止")).toBeTruthy();
 });

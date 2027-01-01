@@ -212,3 +212,31 @@ it("起動後に期限切れになった予約を次のAPI操作で解放して�
   expect((record().sources as Map<string, MockSource>).get(s.id)).toMatchObject({ state: "expired", bytes: null, delete_pending: true });
   expect(db.writes).toHaveBeenCalledTimes(2);
 });
+
+it("未ログインで開発用DBを復元しても利用者のセッションを勝手に作らない", async () => {
+  mock.user = null; mock.active = false; session.delete(key);
+  await start();
+  await start();
+  const r = await request();
+  expect(r.status).toBe(401);
+  expect(mock.user).toBeNull();
+  expect(mock.active).toBe(false);
+  expect(session.has(key)).toBe(false);
+  expect(db.writes).toHaveBeenCalledOnce();
+});
+
+it("更新中に永続データが消失した場合は成功を返さない", async () => {
+  await start();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { mockHttp } = await import("../src/mocks/persistence");
+  server?.use(mockHttp.post("/test/lost-snapshot", () => {
+    db.set(undefined);
+    throw new Error("snapshot lost");
+  }));
+  const response = await request("POST", "/test/lost-snapshot");
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({ code: "MOCK_STORAGE_FAILED" });
+  expect(db.get()).toBeUndefined();
+  expect(mock.active).toBe(true);
+  expect(db.writes).toHaveBeenCalledOnce();
+});

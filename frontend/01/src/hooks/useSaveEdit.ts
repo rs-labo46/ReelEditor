@@ -13,17 +13,43 @@ import { rememberProject, forgetProject } from "./lastProject";
 import { ApiError } from "../api/errors";
 import { useError } from "./useErrors";
 
+type SelectedProject = {
+  id: string;
+  name: string;
+  version: string;
+  owner: string;
+};
+
+// 現在の認証・利用者と処理開始時点が一致していることを検証する。
+export function checkSaveSession(
+  signal: AbortSignal,
+  epoch: number,
+  userId: string,
+): void {
+  signal.throwIfAborted();
+  checkEpoch(epoch);
+  if (useStore.getState().user?.id !== userId)
+    throw new Error("ログイン状態が変わりました");
+}
+
+// 遅延した保存結果で、別の利用者・プロジェクトの版番号を変更しない。
+export function updateProjectVersion(
+  project: SelectedProject | null,
+  owner: string,
+  id: string,
+  version: string,
+): SelectedProject | null {
+  return project && project.owner === owner && project.id === id
+    ? { ...project, version }
+    : project;
+}
+
 //保存対象プロジェクトと非同期の保存・再編集処理を管理する。
 export function useSaveEdit() {
   const userId = useStore((s) => s.user?.id ?? null);
   const replaceEdit = useEditStore((s) => s.replaceEdit);
   const client = useQueryClient();
-  const [selected, setSelected] = useState<{
-    id: string;
-    name: string;
-    version: string;
-    owner: string;
-  } | null>(null);
+  const [selected, setSelected] = useState<SelectedProject | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const { switchErrorHandling } = useError();
@@ -48,9 +74,20 @@ export function useSaveEdit() {
     [],
   );
 
+  // 画面を離れた後に、古い読み込み結果で編集内容を上書きしない。
+  useEffect(
+    () => () => {
+      run.current?.abort();
+      run.current = null;
+    },
+    [],
+  );
+
   //認証済みプロジェクトを開き、保存済みの編集データを再取得する。
   const open = async (projectID: string): Promise<void> => {
-    if (!userId || run.current) return;
+    if (!userId || run.current || useStore.getState().user?.id !== userId)
+      return;
+    const epoch = sessionEpoch();
     const abort = new AbortController();
     run.current = abort;
     setBusy(true);
@@ -58,14 +95,14 @@ export function useSaveEdit() {
     setNote("保存済みの編集を読み込み中…");
     try {
       const cfg = await getConfig();
+      checkSaveSession(abort.signal, epoch, userId);
       if (!cfg.reads || !cfg.storage_origin)
         throw new Error("再編集機能はまだ利用できません");
       const d = await detail(projectID);
+      checkSaveSession(abort.signal, epoch, userId);
       const next = await loadEdit(saveAPI, d, cfg.storage_origin, abort.signal);
       try {
-        abort.signal.throwIfAborted();
-        if (useStore.getState().user?.id !== userId)
-          throw new Error("ログイン状態が変わりました");
+        checkSaveSession(abort.signal, epoch, userId);
         replaceEdit(next);
         // 別のプロジェクトを明示的に開いたら、初回保存の作成キーは破棄する。
         createKey.current = null;
@@ -95,7 +132,14 @@ export function useSaveEdit() {
 
   //元動画の保存と編集データ更新を順番に実行する。
   const save = async (name?: string): Promise<void> => {
-    if (!userId || run.current || (!active && !name?.trim())) return;
+    const projectName = name?.trim() ?? "";
+    if (
+      !userId ||
+      run.current ||
+      (!active && !projectName) ||
+      useStore.getState().user?.id !== userId
+    )
+      return;
     const epoch = sessionEpoch();
     const abort = new AbortController();
     run.current = abort;
@@ -105,10 +149,7 @@ export function useSaveEdit() {
     const before: EditState = useEditStore.getState().edit;
     let target = active;
     const checkCurrent = () => {
-      abort.signal.throwIfAborted();
-      checkEpoch(epoch);
-      if (useStore.getState().user?.id !== userId)
-        throw new Error("ログイン状態が変わりました");
+      checkSaveSession(abort.signal, epoch, userId);
     };
     try {
       const cfg = await getConfig();
@@ -120,9 +161,7 @@ export function useSaveEdit() {
         if (before.sources.length === 0)
           throw new Error("保存する動画を選択してください");
         checkEdit(before, true);
-        const projectName = name?.trim() ?? "";
         if (
-          !projectName ||
           [...projectName].length > 50 ||
           [...projectName].some((c) => {
             const code = c.charCodeAt(0);
@@ -178,9 +217,7 @@ export function useSaveEdit() {
       // 保存自体が成功したら、後続の不要素材削除が失敗しても最新の版番号を保持する。
       const updateVersion = (version: string) => {
         setSelected((p) =>
-          p && p.owner === userId && p.id === d.project.id
-            ? { ...p, version }
-            : p,
+          updateProjectVersion(p, userId, d.project.id, version),
         );
       };
       updateVersion(result.project.version);
@@ -217,10 +254,7 @@ export function useSaveEdit() {
     } catch (cause: unknown) {
       if (!abort.signal.aborted && useStore.getState().user?.id === userId) {
         setNote("");
-        const message = await switchErrorHandling(
-          cause,
-          "保存に失敗しました",
-        );
+        const message = await switchErrorHandling(cause, "保存に失敗しました");
         if (!abort.signal.aborted && useStore.getState().user?.id === userId)
           setError(message);
       }

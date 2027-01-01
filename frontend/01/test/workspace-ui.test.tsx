@@ -2,6 +2,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -458,5 +459,169 @@ it("ダウンロード直前にAPIが版競合を返したらファイルを渡�
   expect((await screen.findByRole("alert")).textContent).toBe("保存版が変更されました");
   expect(detail).toHaveBeenCalledTimes(3);
   expect(click).not.toHaveBeenCalled();
+  expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
+});
+
+it("完成後にローカル編集が変わったら古いMP4をダウンロードしない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockResolvedValueOnce(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  const download = await screen.findByRole("button", { name: "MP4をダウンロード" });
+  expect(screen.getByLabelText("完成したMP4")).toBeTruthy();
+  act(() => useEditStore.getState().replaceEdit({ ...savedEdit(), revision: 2 }));
+  // 編集が変わると旧版のダウンロードボタンとプレビューはDOMから除去される。
+  expect(download.isConnected).toBe(false);
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+  expect(screen.queryByLabelText("完成したMP4")).toBeNull();
+  expect(screen.getByRole("button", { name: "MP4を書き出す" })).toHaveProperty("disabled", true);
+  expect(detail).toHaveBeenCalledTimes(2);
+  expect(click).not.toHaveBeenCalled();
+  // 非表示になった完成動画のURLはダイアログを閉じた時点で解放する。
+  fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+  await waitFor(() => expect(revokeURL).toHaveBeenCalledWith("blob:round4-output"));
+  expect(document.querySelector("dialog")?.open).toBe(false);
+  expect(detail).toHaveBeenCalledTimes(2);
+  expect(click).not.toHaveBeenCalled();
+});
+
+it("書き出し中断後に届く進捗・メッセージは画面へ反映しない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  let notify: (() => void) | undefined;
+  let finish: (() => void) | undefined;
+  vi.mocked(renderMP4).mockImplementationOnce(async (_p, _n, _s, note, progress) => {
+    progress?.(25);
+    return new Promise(resolve => {
+      notify = () => { note("古い通知"); progress?.(99); };
+      finish = () => resolve(exportedFile());
+    });
+  });
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  await waitFor(() => expect(notify).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "書き出しを中断" }));
+  act(() => notify?.());
+  expect(screen.queryByText("古い通知")).toBeNull();
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
+  await act(async () => { finish?.(); });
+  await waitFor(() => expect(revokeURL).toHaveBeenCalledWith("blob:round4-output"));
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+
+it("書き出し進捗の非数値を無視する", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  let finish: (() => void) | undefined;
+  vi.mocked(renderMP4).mockImplementationOnce(async (_p, _n, _s, _note, progress) => {
+    progress?.(25);
+    progress?.(Number.NaN);
+    return new Promise(resolve => { finish = () => resolve(exportedFile()); });
+  });
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25"));
+  await act(async () => finish?.());
+  expect(await screen.findByRole("button", { name: "MP4をダウンロード" })).toBeTruthy();
+});
+
+it("ダウンロード確認中に画面を離れたらファイルを渡さない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockResolvedValueOnce(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const ui = renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  const download = await screen.findByRole("button", { name: "MP4をダウンロード" });
+  let finish: () => void = () => {};
+  vi.mocked(detail).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ project, sources: [], clips: [] });
+  }));
+  fireEvent.click(download);
+  await waitFor(() => expect(detail).toHaveBeenCalledTimes(3));
+  ui.unmount();
+  expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
+  await act(async () => { finish(); });
+  expect(click).not.toHaveBeenCalled();
+});
+
+it("変換処理中に画面を離れたら遅延して生成されたMP4を解放する", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  let finish: () => void = () => {};
+  vi.mocked(renderMP4).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve(exportedFile());
+  }));
+  const ui = renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  await waitFor(() => expect(renderMP4).toHaveBeenCalledOnce());
+  ui.unmount();
+  await act(async () => { finish(); });
+  expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
+  expect(detail).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+});
+
+it("書き出し開始ボタンを連続操作しても動画変換を二重に開始しない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  let finish: () => void = () => {};
+  vi.mocked(renderMP4).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve(exportedFile());
+  }));
+  renderExport();
+  const button = screen.getByRole("button", { name: "MP4を書き出す" });
+  // Reactの表示更新前に連続して操作が届いた場合にも、処理を1回だけ開始する。
+  act(() => { fireEvent.click(button); fireEvent.click(button); });
+  await waitFor(() => expect(renderMP4).toHaveBeenCalledOnce());
+  expect(getConfig).toHaveBeenCalledOnce();
+  expect(button).toHaveProperty("disabled", true);
+  await act(async () => { finish(); });
+  expect(await screen.findByRole("button", { name: "MP4をダウンロード" })).toBeTruthy();
+  expect(detail).toHaveBeenCalledTimes(2);
+  expect(renderMP4).toHaveBeenCalledOnce();
+});
+
+
+it("ダウンロードを連続操作しても確認APIとファイル取得を二重に実行しない", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockResolvedValueOnce(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  const download = await screen.findByRole("button", { name: "MP4をダウンロード" });
+  let finish: () => void = () => {};
+  vi.mocked(detail).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ project, sources: [], clips: [] });
+  }));
+  // Reactがdisabledを反映する前に、同じ操作が2回届くケース。
+  act(() => { fireEvent.click(download); fireEvent.click(download); });
+  expect(detail).toHaveBeenCalledTimes(3);
+  expect(click).not.toHaveBeenCalled();
+  expect(download).toHaveProperty("disabled", true);
+  await act(async () => { finish(); });
+  expect(click).toHaveBeenCalledOnce();
+  expect(detail).toHaveBeenCalledTimes(3);
+  expect(download).toHaveProperty("disabled", false);
+  // 完了後はロックが解除され、利用者による明示的な再取得を許可する。
+  fireEvent.click(download);
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+  expect(detail).toHaveBeenCalledTimes(4);
+});
+
+it("画面更新前に編集番号が変わっても古い完成動画の取得を拒否する", async () => {
+  useEditStore.getState().replaceEdit(savedEdit());
+  vi.mocked(renderMP4).mockResolvedValueOnce(exportedFile());
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  renderExport();
+  fireEvent.click(screen.getByRole("button", { name: "MP4を書き出す" }));
+  const download = await screen.findByRole("button", { name: "MP4をダウンロード" });
+  // 編集状態の更新とクリックを同じ更新バッチ内で行い、古い表示からの要求を検証する。
+  act(() => {
+    useEditStore.getState().replaceEdit({ ...savedEdit(), revision: 2 });
+    fireEvent.click(download);
+  });
+  expect(screen.queryByRole("button", { name: "MP4をダウンロード" })).toBeNull();
+  expect(screen.queryByLabelText("完成したMP4")).toBeNull();
+  expect(detail).toHaveBeenCalledTimes(2);
+  expect(click).not.toHaveBeenCalled();
+  // 更新が先に反映された場合も取得不可。ダイアログを閉じればURLは必ず解放される。
+  fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
   expect(revokeURL).toHaveBeenCalledWith("blob:round4-output");
 });

@@ -14,7 +14,8 @@ import {
 
 import type { Clip, EditState, LocalSource } from "./types";
 import { displaySeconds } from "./display";
-import { dragPreview, type ClipBounds } from "./drag";
+import { dragPreview, measureDrag, type DragGeometry } from "./drag";
+import { waitForVideo } from "./video";
 
 //1秒を96pxとして表示し、時間目盛りとクリップ幅を一致させる
 const PX_PER_SECOND = 96;
@@ -41,8 +42,7 @@ type DragGesture = {
   startX: number;
   from: number;
   moved: boolean;
-  trackLeft: number;
-  bounds: ClipBounds[];
+  geometry: DragGeometry;
   clips: readonly Clip[];
 };
 
@@ -55,39 +55,6 @@ type DragPreview = {
   shift: number;
   clips: readonly Clip[];
 };
-
-//シーク操作が完了するか失敗するまで待ち、一定時間で打ち切る
-function waitForVideo(
-  video: HTMLVideoElement,
-  eventName: "loadeddata" | "seeked",
-  signal: AbortSignal,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const clear = () => {
-      window.clearTimeout(timer);
-      video.removeEventListener(eventName, ready);
-      video.removeEventListener("error", failed);
-      signal.removeEventListener("abort", aborted);
-    };
-    const ready = () => {
-      clear();
-      resolve();
-    };
-    const failed = () => {
-      clear();
-      reject(new Error("サムネイルを取得できません"));
-    };
-    const aborted = () => {
-      clear();
-      reject(new DOMException("中断", "AbortError"));
-    };
-    const timer = window.setTimeout(failed, 8000);
-    video.addEventListener(eventName, ready, { once: true });
-    video.addEventListener("error", failed, { once: true });
-    signal.addEventListener("abort", aborted, { once: true });
-    if (signal.aborted) aborted();
-  });
-}
 
 //ファイルの映像をCanvasへ描画し、9:16に近い切り抜きサムネイルを生成する
 function captureFrame(video: HTMLVideoElement, clip: Clip): string {
@@ -239,15 +206,14 @@ export function Timeline({
 
   // スクロールによるタイムラインの移動もドラッグ距離に反映する。
   const previewAt = (gesture: DragGesture, clientX: number) => {
-    const trackLeft =
-      trackRef.current?.getBoundingClientRect().left ?? gesture.trackLeft;
-    const delta = clientX - gesture.startX + gesture.trackLeft - trackLeft;
-    return dragPreview(gesture.bounds, gesture.from, delta);
+    const { track, trackLeft, bounds } = gesture.geometry;
+    const delta =
+      clientX - gesture.startX + trackLeft - track.getBoundingClientRect().left;
+    return dragPreview(bounds, gesture.from, delta);
   };
 
   // DOMの順番は変更せず、CSSのtransformでクリップを移動させる。
-  const offsetAt = (index: number): number => {
-    if (!preview) return 0;
+  const offsetAt = (index: number, preview: DragPreview): number => {
     if (index === preview.from) return preview.offset;
     if (preview.from < index && index <= preview.to) return preview.shift;
     if (preview.to <= index && index < preview.from) return preview.shift;
@@ -282,16 +248,13 @@ export function Timeline({
       event.button !== 0
     )
       return;
-    const track = trackRef.current;
-    if (!track) return;
-    // ドラッグ開始時の位置を保存する。移動中のtransformは計測に含めない。
-    const trackLeft = track.getBoundingClientRect().left;
-    const nodes = track.querySelectorAll<HTMLElement>("[data-clip-index]");
-    if (nodes.length !== edit.clips.length) return;
-    const bounds = Array.from(nodes, (node) => {
-      const rect = node.getBoundingClientRect();
-      return { left: rect.left - trackLeft, right: rect.right - trackLeft };
-    });
+    // ドラッグ開始時に必要なDOMと位置を確定する。
+    const geometry = measureDrag(
+      trackRef.current,
+      scrollRef.current,
+      edit.clips.length,
+    );
+    if (!geometry) return;
     event.preventDefault();
     dragRef.current = {
       id,
@@ -299,8 +262,7 @@ export function Timeline({
       startX: event.clientX,
       from,
       moved: false,
-      trackLeft,
-      bounds,
+      geometry,
       clips: edit.clips,
     };
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -316,18 +278,12 @@ export function Timeline({
       gesture.clips !== edit.clips
     )
       return;
-    if (
-      !gesture.moved &&
-      Math.abs(event.clientX - gesture.startX) < 8
-    )
-      return;
+    if (!gesture.moved && Math.abs(event.clientX - gesture.startX) < 8) return;
     gesture.moved = true;
-    const view = scrollRef.current;
-    if (view) {
-      const rect = view.getBoundingClientRect();
-      if (event.clientX < rect.left + 36) view.scrollLeft -= 18;
-      else if (event.clientX > rect.right - 36) view.scrollLeft += 18;
-    }
+    const { view } = gesture.geometry;
+    const rect = view.getBoundingClientRect();
+    if (event.clientX < rect.left + 36) view.scrollLeft -= 18;
+    else if (event.clientX > rect.right - 36) view.scrollLeft += 18;
     setDragging({
       id: gesture.id,
       from: gesture.from,
@@ -483,7 +439,7 @@ export function Timeline({
                       width: (durationUs / 1_000_000) * PX_PER_SECOND,
                       // ドラッグ中は入れ替え先に揃える。確定後は通常のDOM順で表示する。
                       transform: preview
-                        ? `translateX(${offsetAt(index)}px)`
+                        ? `translateX(${offsetAt(index, preview)}px)`
                         : undefined,
                     }}
                   >
@@ -576,17 +532,19 @@ export function Timeline({
           className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-[#20242b]! hover:enabled:bg-[#e9ebef]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]!"
           type="button"
           disabled={!canSplit}
-          onClick={() => {
-            if (!atCursor) return;
-            apply((state) =>
-              splitClip(
-                state,
-                atCursor.clip.id,
-                atCursor.atUs,
-                crypto.randomUUID(),
-              ),
-            );
-          }}
+          onClick={
+            canSplit
+              ? () =>
+                  apply((state) =>
+                    splitClip(
+                      state,
+                      atCursor.clip.id,
+                      atCursor.atUs,
+                      crypto.randomUUID(),
+                    ),
+                  )
+              : undefined
+          }
         >
           <span className="text-[21px] leading-[1.1]" aria-hidden="true">
             ✂
@@ -597,10 +555,11 @@ export function Timeline({
           className="flex min-h-[56px] min-w-[63px] shrink-0 flex-col items-center justify-center gap-[3px] whitespace-nowrap rounded-[9px]! border-0! bg-transparent! px-[10px]! py-[6px]! text-[11px]! text-[#20242b]! hover:enabled:bg-[#e9ebef]! focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#2563eb] disabled:opacity-[.38]!"
           type="button"
           disabled={blocked || !currentClip}
-          onClick={() => {
-            if (currentClip)
-              apply((state) => removeClip(state, currentClip.id));
-          }}
+          onClick={
+            currentClip
+              ? () => apply((state) => removeClip(state, currentClip.id))
+              : undefined
+          }
         >
           <span className="text-[21px] leading-[1.1]" aria-hidden="true">
             ▤

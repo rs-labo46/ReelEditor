@@ -3710,11 +3710,11 @@ func parseProbe(p probe) (model.MediaInfo, error) <span class="cov8" title="26">
 // 外部コマンドの出力に上限を設ける。標準エラーの内容はレスポンスに載せない。
 type limitedBuffer struct{ buf bytes.Buffer }
 
-func (b *limitedBuffer) Write(p []byte) (int, error) <span class="cov8" title="33">{
+func (b *limitedBuffer) Write(p []byte) (int, error) <span class="cov8" title="32">{
         if b.buf.Len()+len(p) &gt; 1&lt;&lt;20 </span><span class="cov1" title="1">{
                 return 0, model.ErrMedia
         }</span>
-        <span class="cov8" title="32">return b.buf.Write(p)</span>
+        <span class="cov8" title="31">return b.buf.Write(p)</span>
 }
 
 func run(ctx context.Context, name string, args ...string) ([]byte, error) <span class="cov8" title="25">{

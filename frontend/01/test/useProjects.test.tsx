@@ -316,3 +316,15 @@ it("未選択の詳細を明示的に再取得してもAPIを呼び出さない"
   });
   expect(project.detail).not.toHaveBeenCalled();
 });
+
+it("別利用者への切替後に古いMutationを再実行しても更新APIを送信しない", async () => {
+  const { wrapper, client } = createWrapper();
+  const { result } = renderHook(useProjects, { wrapper });
+  await waitFor(() => expect(result.current.items).toEqual(items));
+  await act(async () => { await result.current.rename("1", "1", "変更後"); });
+  const mutation = client.getMutationCache().getAll()[0];
+  act(() => useStore.getState().setUser({ id: "2", name: "別利用者", email: "two@example.com" }));
+  await act(async () => { await expect(mutation.execute(mutation.state.variables)).rejects.toThrow("ログイン状態が変更されました"); });
+  expect(project.rename).toHaveBeenCalledOnce();
+  expect(result.current.error).toBeNull();
+});

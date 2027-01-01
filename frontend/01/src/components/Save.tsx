@@ -27,13 +27,14 @@ export default function Save({
       <button
         type="button"
         className="btn-primary studio-save-button"
-        onClick={() => {
-          if (save.active) void save.save();
-          else if (canStart) onFirstSave?.();
-        }}
-        disabled={
-          blocked || save.busy || (save.active ? !pending : !canStart)
+        onClick={
+          save.active
+            ? () => void save.save()
+            : canStart
+              ? onFirstSave
+              : undefined
         }
+        disabled={blocked || save.busy || (save.active ? !pending : !canStart)}
         title={
           !save.active && !canStart
             ? onFirstSave

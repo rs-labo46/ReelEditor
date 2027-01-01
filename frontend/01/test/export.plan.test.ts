@@ -240,3 +240,11 @@ it("1フレーム未満の場面に映像フレームが割り当たらない場
   expect(graph).toContain("[v0]"); expect(graph).not.toContain("[v1]");
   expect(p.frameCount).toBe(31);
 });
+
+
+it("末尾の場面が欠損した編集データをFFmpegへ渡さない", () => {
+  const state = edit();
+  // 疎配列はmap/some/reduceで欠損要素が無視されるため、最終場面の存在も確認する。
+  state.clips.length = 2;
+  expect(() => createPlan(state)).toThrow("場面を追加してください");
+});

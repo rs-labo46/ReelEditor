@@ -283,3 +283,36 @@ it("動画検査がError以外で拒否された場合も理由を表示して�
   expect(result.current.busy).toBe(false); expect(result.current.edit.sources).toHaveLength(0);
   expect(createURL).not.toHaveBeenCalled(); expectNoNetwork();
 });
+
+it("動画検査中に編集画面を離れたら遅れて届いた検査結果を追加しない", async () => {
+  let finish: (value: MediaInfo) => void = () => {};
+  probe.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const { result, unmount } = renderHook(useLocalEdit);
+  act(() => result.current.addFiles([video()]));
+  await waitFor(() => expect(probe).toHaveBeenCalledOnce());
+  const signal = probe.mock.calls[0][1];
+  unmount();
+  expect(signal.aborted).toBe(true);
+  await act(async () => { finish(info); });
+  expect(createURL).not.toHaveBeenCalled();
+  expect(useEditStore.getState().edit.sources).toHaveLength(0);
+  expectNoNetwork();
+});
+
+
+it.each([new Error("編集状態を取得できません"), "unexpected"])("動画検査の外側で予期しない状態取得エラーが起きても読み込み中のままにしない: %#", async cause => {
+  const { result } = renderHook(useLocalEdit);
+  vi.spyOn(useEditStore, "getState").mockImplementationOnce(() => { throw cause; });
+  act(() => result.current.addFiles([video()]));
+  await waitFor(() => expect(result.current.error).toBe(cause instanceof Error ? cause.message : "処理に失敗しました"));
+  expect(result.current.busy).toBe(false);
+  expect(probe).not.toHaveBeenCalled();
+  expect(result.current.edit.sources).toHaveLength(0);
+  expectNoNetwork();
+  // エラー後もロックが残らず、再選択できる。
+  act(() => result.current.addFiles([video()]));
+  await waitFor(() => expect(result.current.edit.sources).toHaveLength(1));
+  expect(result.current.busy).toBe(false);
+  expect(result.current.error).toBe("");
+  expectNoNetwork();
+});

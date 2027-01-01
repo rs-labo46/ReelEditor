@@ -65,3 +65,12 @@ it("モーダルは処理中のキャンセルを防止し、完了後は閉じ�
   fireEvent.click(el.querySelector("button")!); expect(close).toHaveBeenCalledOnce();
   fireEvent(el, new Event("close")); expect(onClose).toHaveBeenCalledOnce();
 });
+
+it("無効化された登録フォームの送信では入力値を取得できず認証成功に進まない", async () => {
+  const ui = authScreen(true, true, false);
+  // disabled fieldsetの入力はFormDataに含まれない。プログラムからsubmitされた場合も成功扱いしない。
+  fireEvent.submit(ui.container.querySelector("form")!);
+  await waitFor(() => expect(ui.onSignup).toHaveBeenCalledExactlyOnceWith({ name: "", email: "", password: "" }));
+  expect(ui.onSuccess).not.toHaveBeenCalled();
+  expect(ui.onLogin).not.toHaveBeenCalled();
+});

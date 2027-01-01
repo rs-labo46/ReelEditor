@@ -27,6 +27,7 @@ export default function useLocalEdit() {
   useEffect(
     () => () => {
       op.current?.abort();
+      op.current = null;
     },
     [],
   );

@@ -263,3 +263,20 @@ it("CSRF再取得中に利用者が変わったら元の操作をやり直すよ
   expect(await ui.result.current.handle(error)).toBe("ログイン状態が変更されました");
   expect(request).toHaveBeenCalledOnce(); expect(useStore.getState().user?.id).toBe("2"); expect(ui.result.current.path).toBe("/");
 });
+
+
+it("確認値を取得済みでも通知の反映前に認証が変わったら再操作を促さない", async () => {
+  login("1");
+  const ui = screen();
+  const request = vi.spyOn(axiosApi, "request").mockResolvedValueOnce({ status: 200, data: JSON.stringify({ csrf_token: "z".repeat(43) }) });
+  await csrfToken();
+  const error = new ApiError({ kind: "HTTP_ERROR", status: 403, code: "CSRF_INVALID" }, "拒否");
+  error.requestSession = { epoch: sessionEpoch(), revision: sessionRevision(), path: "/signup", authenticated: false };
+  // 他のリクエストが確認値を更新済みで、画面への通知を待つ間に利用者が切り替わる。
+  const pending = ui.result.current.handle(error);
+  await act(async () => { login("2"); });
+  expect(await pending).toBe("ログイン状態が変更されました");
+  expect(request).toHaveBeenCalledOnce();
+  expect(useStore.getState().user?.id).toBe("2");
+  expect(ui.result.current.path).toBe("/");
+});

@@ -335,3 +335,93 @@ it.each(["complete", "read-url"])("CSRFのない%sは処理しない", async act
   expect((await send("POST", `/${id}/sources/${s.id}/${action}`, undefined, false)).status).toBe(403);
   expect(s.state).toBe("ready"); expect(s.bytes?.byteLength).toBe(4);
 });
+
+it.each([
+  { method: "POST", path: "/sources" },
+  { method: "PUT", path: "/edit" },
+  { method: "DELETE", path: "/sources/900" },
+] as const)("壊れたJSONを受け取っても素材・編集・版番号を変更しない: $method $path", async ({ method, path }) => {
+  const id = await create();
+  const source = seed(id);
+  const r = await fetch(`${BASE}/${id}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${mock.access}`,
+      "X-CSRF-Token": mock.csrf,
+      "Content-Type": "application/json",
+    },
+    body: '{"version":',
+  });
+  expect(r.status).toBe(400);
+  expect(await r.json()).toMatchObject({ code: "INVALID_INPUT" });
+  expect(mock.sources.size).toBe(1);
+  expect(source.delete_pending).toBe(false);
+  expect(source.bytes?.byteLength).toBe(4);
+  expect(mock.projects.get(id)?.version).toBe("1");
+  expect(mock.clips.has(id)).toBe(false);
+});
+
+it("CSRF確認なしの編集保存では版番号とクリップを変更しない", async () => {
+  const id = await create();
+  const source = seed(id);
+  const clip = { source_id: source.id, start_us: 0, end_us: 2_000_000, crop_x: 5000, crop_y: 5000 };
+  const r = await send("PUT", `/${id}/edit`, { version: "1", clips: [clip] }, false);
+  expect(r.status).toBe(403);
+  expect(await r.json()).toMatchObject({ code: "CSRF_INVALID" });
+  expect(mock.projects.get(id)?.version).toBe("1");
+  expect(mock.clips.has(id)).toBe(false);
+});
+
+it("一括削除後は予約キーと発行済みアップロードURLを再利用できない", async () => {
+  const id = await create();
+  const body = { request_key: "delete-reserve-1", original_name: "one.mp4" };
+  const r = await send("POST", `/${id}/sources`, body);
+  expect(r.status).toBe(201);
+  const reserved = await r.json() as { source: { id: string }; upload: { url: string } };
+  expect(mock.sourceRequests.size).toBe(1);
+  expect((await send("DELETE", `/${id}`, { version: "1", delete_contents: true })).status).toBe(204);
+  expect(mock.sourceRequests.size).toBe(0);
+  expect(mock.sources.has(reserved.source.id)).toBe(false);
+  expect((await send("POST", `/${id}/sources`, body)).status).toBe(404);
+  expect((await fetch(reserved.upload.url, { method: "PUT", headers: { "Content-Type": "video/mp4" }, body: new Blob(["1234"]) })).status).toBe(403);
+});
+
+it("同じプロジェクトの保存済み素材を容量集計に含め、削除待ちと他プロジェクトを除外する", async () => {
+  const id = await create();
+  const r = await send("POST", `/${id}/sources`, { request_key: "capacity-include-1", original_name: "one.mp4" });
+  expect(r.status).toBe(201);
+  const { source, upload } = await r.json() as { source: { id: string }; upload: { url: string } };
+  const existing = seed(id);
+  existing.size_bytes = 25_000_000;
+  mock.sources.set("901", { ...existing, id: "901", size_bytes: null, state: "reserved" });
+  mock.sources.set("902", { ...existing, id: "902", delete_pending: true, size_bytes: 75_000_000 });
+  mock.sources.set("903", { ...existing, id: "903", projectID: "other", size_bytes: 75_000_000 });
+  const put = () => fetch(upload.url, { method: "PUT", headers: { "Content-Type": "video/mp4" }, body: new Blob(["1234"]) });
+  expect((await put()).status).toBe(200);
+  expect(mock.sources.get(source.id)?.bytes?.byteLength).toBe(4);
+  // 不整合な容量メタデータが残っていても追加アップロードで上限を超えない。
+  existing.size_bytes = 75_000_000;
+  const refused = await put();
+  expect(refused.status).toBe(413);
+  expect(await refused.json()).toMatchObject({ code: "STORAGE_LIMIT" });
+  expect(mock.sources.get(source.id)?.bytes?.byteLength).toBe(4);
+});
+
+it("一括削除は別プロジェクトの予約キーと動画を消さない", async () => {
+  const first = await create();
+  const created = await send("POST", "", { name: "別動画", create_key: "project-save-test-2" });
+  expect(created.status).toBe(201);
+  const second = (await created.json() as { project: { id: string } }).project.id;
+  const body = { request_key: "reserve-shared-name", original_name: "one.mp4" };
+  const a = await send("POST", `/${first}/sources`, body);
+  const b = await send("POST", `/${second}/sources`, body);
+  expect(a.status).toBe(201); expect(b.status).toBe(201);
+  const reserved = await b.json() as { source: { id: string }; upload: { url: string } };
+  expect((await send("DELETE", `/${first}`, { version: "1", delete_contents: true })).status).toBe(204);
+  expect(mock.sourceRequests.size).toBe(1);
+  expect(mock.sources.has(reserved.source.id)).toBe(true);
+  const replay = await send("POST", `/${second}/sources`, body);
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toMatchObject({ source: { id: reserved.source.id } });
+  expect((await fetch(reserved.upload.url, { method: "PUT", headers: { "Content-Type": "video/mp4" }, body: new Blob(["1234"]) })).status).toBe(200);
+});

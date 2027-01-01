@@ -15,7 +15,8 @@ export async function withEngine<T>(
   const ff = new FFmpeg();
 
   //中断やタイムアウト時にPromiseを失敗させる関数を保持する
-  let rejectStop: (err: Error) => void = () => {};
+  // Promise の初期化処理は同期的に実行され、イベント登録前に必ず代入される。
+  let rejectStop!: (err: Error) => void;
 
   //中断やタイムアウトが発生するまで待機するPromiseを作成する
   const stop = new Promise<never>((_, reject) => {

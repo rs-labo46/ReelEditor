@@ -6,6 +6,7 @@ import useStore from "../src/store";
 import {
   acceptSession,
   csrfToken,
+  discardCsrfToken,
   clearSession,
   sessionEpoch,
   sessionHttp,
@@ -522,4 +523,19 @@ it("古い復元処理の終了後も新しい認証世代の復元処理を共�
   expect(restore()).toBe(current);
   newFinish({ csrf_token: csrf }); await expect(current).resolves.toEqual(auth.user);
   expect(vi.mocked(http).mock.calls.filter(([path]) => path === "/refresh")).toHaveLength(1);
+});
+
+
+it("並行通信で確認値が破棄されても送信済みの操作を自動再送しない", async () => {
+  acceptSession(auth, sessionEpoch());
+  vi.mocked(http).mockResolvedValueOnce({ csrf_token: csrf });
+  await csrfToken();
+  const body = { name: "旅行", create_key: "parallel-key" };
+  vi.mocked(http).mockRejectedValueOnce(new ApiError({ kind: "HTTP_ERROR", status: 403, code: "CSRF_INVALID" }, "確認値が拒否されました"));
+  const pending = sessionHttp("/projects", "POST", body);
+  // 別の通信が先に拒否され、準備済みの確認値だけがキャッシュから破棄された状態。
+  discardCsrfToken(csrf);
+  await expect(pending).rejects.toMatchObject({ status: 403, code: "CSRF_INVALID" });
+  expect(http).toHaveBeenCalledTimes(2);
+  expect(http).toHaveBeenLastCalledWith("/projects", "POST", { body, access: auth.access_token, csrf, signal: undefined });
 });

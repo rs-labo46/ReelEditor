@@ -3,6 +3,7 @@ import { totalUs } from "./edit.ts";
 
 import type { Clip, EditState, LocalSource } from "./types";
 import { displaySeconds } from "./display.ts";
+import { withPreviewVideos } from "./video";
 
 //動画の再生位置を指定時刻へ移動し、成功・失敗・中断をPromiseで通知する
 function seek(
@@ -230,20 +231,23 @@ function PreviewPlayer({
     //プレビューに使う2つのvideo要素を取得する
     const first = a.current,
       next = b.current;
-    if (!first || !next) return;
     //指定時刻に対応するクリップを準備する
     const c = edit.clips[initialIndex];
     //選択中クリップが使用する元動画を探す
     const src = edit.sources.find((x) => x.localId === c?.sourceId);
+    // 場面がなくなったときは、先読み中の動画も含めて解放する。
+    if (!first || !next || !c || !src) {
+      for (const video of [first, next]) {
+        video?.style.setProperty("visibility", "hidden");
+        video?.removeAttribute("src");
+        video?.load();
+      }
+      return;
+    }
     next.removeAttribute("src");
     next.load();
     next.style.visibility = "hidden";
     first.style.visibility = "hidden";
-    if (!c || !src) {
-      first.removeAttribute("src");
-      first.load();
-      return;
-    }
     //表示準備のシーク処理を中断できるようにする
     const ready = new AbortController();
     position(first, c, src);
@@ -283,11 +287,18 @@ function PreviewPlayer({
   }, []);
 
   //停止位置から、または先頭からすべてのクリップを順に再生する
-  async function play(reset: boolean) {
-    //再生用video要素を取得する
-    const first = a.current,
-      second = b.current;
-    if (!first || !second || blocked || !total) return;
+  function play(reset: boolean): Promise<void> {
+    return withPreviewVideos(a.current, b.current, blocked, total, (first, second) =>
+      playReady(reset, first, second),
+    );
+  }
+
+  // 再生に必要な2つのvideo要素を確定してから非同期処理を開始する。
+  async function playReady(
+    reset: boolean,
+    first: HTMLVideoElement,
+    second: HTMLVideoElement,
+  ) {
     stop("読み込み中");
     //今回の再生処理専用の中断ControllerとSignalを作る
     const attempt = new AbortController(),

@@ -17,6 +17,9 @@ import type Retirement from "../src/components/Retirement";
 import type Save from "../src/components/Save";
 import type Export from "../src/components/Export";
 
+let receivedFirstSave: (() => void) | undefined;
+let receivedOpen: ((id: string) => boolean) | undefined;
+
 // Reelの連携を検証する。各子画面の内部動作は既存の専用テストで検証する。
 vi.mock("../src/hooks/useAuth", () => ({ default: vi.fn() }));
 vi.mock("../src/hooks/useLocalEdit", () => ({ default: vi.fn() }));
@@ -24,10 +27,14 @@ vi.mock("../src/hooks/useSaveEdit", () => ({ useSaveEdit: vi.fn() }));
 vi.mock("../src/editor/Editor", () => ({ Editor: ({ actions, saveAction, feedback, blocked, isSaved }: ComponentProps<typeof Editor>) => (
   <section aria-label="編集連携"><p>{isSaved ? "保存済み" : "未保存"}</p><button disabled={blocked}>編集操作</button>{saveAction}{actions}{feedback}</section>
 ) }));
-vi.mock("../src/components/ProjectMenu", () => ({ default: ({ active, blocked, onOpen }: ComponentProps<typeof ProjectMenu>) => (
-  <button disabled={blocked} onClick={() => { onOpen?.("9"); }}>{active?.name ?? "プロジェクトを開く"}</button>
-) }));
-vi.mock("../src/components/Save", () => ({ default: ({ blocked, save }: ComponentProps<typeof Save>) => <button disabled={blocked || save.busy}>保存連携</button> }));
+vi.mock("../src/components/ProjectMenu", () => ({ default: ({ active, blocked, onOpen }: ComponentProps<typeof ProjectMenu>) => {
+  receivedOpen = onOpen;
+  return <button disabled={blocked} onClick={() => { onOpen?.("9"); }}>{active?.name ?? "プロジェクトを開く"}</button>;
+} }));
+vi.mock("../src/components/Save", () => ({ default: ({ blocked, save, onFirstSave }: ComponentProps<typeof Save>) => {
+  receivedFirstSave = onFirstSave;
+  return <button disabled={blocked || save.busy}>保存連携</button>;
+} }));
 vi.mock("../src/components/Export", () => ({ default: ({ disabled }: ComponentProps<typeof Export>) => <button disabled={disabled}>書き出し連携</button> }));
 vi.mock("../src/components/Retirement", () => ({ default: ({ onCancel, onComplete }: ComponentProps<typeof Retirement>) => <section aria-label="退会連携"><button onClick={onCancel}>退会を取り消す</button><button onClick={onComplete}>退会完了</button></section> }));
 
@@ -150,4 +157,26 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "プロジェクトを開く" }));
   expect(open).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
+});
+
+
+it("動画検査中は子画面から初回保存が要求されても認証画面へ進まない", () => {
+  useStore.getState().setUser(null);
+  edit({ busy: true, edit: { ...empty, sources: [source], revision: 1 } });
+  setup();
+  expect(receivedFirstSave).toBeTypeOf("function");
+  act(() => { receivedFirstSave?.(); });
+  expect(screen.getByLabelText("現在の画面").textContent).toBe("/");
+  expect(screen.getByRole("button", { name: "保存連携" })).toHaveProperty("disabled", true);
+});
+
+it("開いた管理画面から保存中にプロジェクト選択が届いても現在の編集を開き直さない", () => {
+  save({ active });
+  const ui = setup();
+  save({ active, busy: true });
+  ui.rerender(<MemoryRouter><Reel /><Location /></MemoryRouter>);
+  expect(receivedOpen).toBeTypeOf("function");
+  expect(receivedOpen?.("9")).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: active.name })).toHaveProperty("disabled", true);
 });

@@ -73,3 +73,28 @@ export function dragPreview(
 
   return { to, offset, shift };
 }
+
+// ドラッグ中は開始時のDOMと座標を一組として使う。
+// 必要な要素が欠落していたり、表示された場面数が異なる場合は開始しない。
+export type DragGeometry = {
+  track: HTMLElement;
+  view: HTMLElement;
+  trackLeft: number;
+  bounds: ClipBounds[];
+};
+
+export function measureDrag(
+  track: HTMLElement | null,
+  view: HTMLElement | null,
+  count: number,
+): DragGeometry | null {
+  if (!track || !view) return null;
+  const trackLeft = track.getBoundingClientRect().left;
+  const nodes = track.querySelectorAll<HTMLElement>("[data-clip-index]");
+  if (nodes.length !== count) return null;
+  const bounds = Array.from(nodes, (node) => {
+    const rect = node.getBoundingClientRect();
+    return { left: rect.left - trackLeft, right: rect.right - trackLeft };
+  });
+  return { track, view, trackLeft, bounds };
+}

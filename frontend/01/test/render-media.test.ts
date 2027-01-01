@@ -79,3 +79,37 @@ it("取得前のサーバー素材を直接書き出さない", async () => {
   await expect(render({ ...p, sources: [{ kind: "saved", id: "1", sha256: "0".repeat(64), info: p.sources[0].info }] }, "test", signal(), vi.fn())).rejects.toThrow("元動画を取得");
   expect(ff.writeFile).not.toHaveBeenCalled();
 });
+
+it("動画情報にstreams配列が存在しない場合は完成MP4を公開しない", async () => {
+  const ff = setup();
+  vi.mocked(probe).mockResolvedValueOnce({ format: { duration: "2.0" } });
+  const create = vi.spyOn(URL, "createObjectURL");
+  await expect(render(plan(), "test", signal(), vi.fn())).rejects.toThrow("完成した動画の情報を取得できません");
+  expect(ff.exec).toHaveBeenCalledTimes(1);
+  expect(create).not.toHaveBeenCalled();
+  expect(checkPlayback).not.toHaveBeenCalled();
+});
+
+it("75MBを超える完成動画は再生検査や公開に進まない", async () => {
+  const ff = setup();
+  ff.readFile.mockResolvedValueOnce(new Uint8Array(75_000_001));
+  const create = vi.spyOn(URL, "createObjectURL");
+  await expect(render(plan(), "test", signal(), vi.fn())).rejects.toThrow("完成したファイルの容量が正しくありません");
+  expect(probe).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("中断後のFFmpeg進捗イベントを画面へ通知しない", async () => {
+  const ff = setup();
+  const ac = new AbortController();
+  const progress = vi.fn();
+  ff.exec.mockImplementationOnce(async () => {
+    ac.abort();
+    ff.on.mock.calls[0][1]({ time: 1_000_000 });
+    return 1;
+  });
+  await expect(render(plan(), "test", ac.signal, vi.fn(), progress)).rejects.toThrow("MP4を作れません");
+  expect(progress.mock.calls.map(call => call[0])).toEqual([5, 15]);
+  expect(ff.off).toHaveBeenCalledOnce();
+  expect(ff.readFile).not.toHaveBeenCalled();
+});

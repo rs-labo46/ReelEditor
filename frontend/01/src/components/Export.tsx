@@ -37,6 +37,8 @@ export default function Export({ saving, disabled }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<ExportResult | null>(null);
   const controller = useRef<AbortController | null>(null);
+  // Reactの再描画前にダウンロード操作が重なっても、確認と取得は1回に制限する。
+  const downloading = useRef(false);
   const origin = saving.active;
   const activeRef = useRef(origin);
   useEffect(() => {
@@ -55,7 +57,9 @@ export default function Export({ saving, disabled }: Props) {
   useEffect(
     () => () => {
       controller.current?.abort();
+      controller.current = null;
       if (fileRef.current) URL.revokeObjectURL(fileRef.current.url);
+      fileRef.current = null;
     },
     [],
   );
@@ -149,14 +153,14 @@ export default function Export({ saving, disabled }: Props) {
 
   //ダウンロード直前にも同じプロジェクト版を確認する。
   const download = async (): Promise<void> => {
-    if (!origin || !userID || !fileRef.current || busy || disabled) return;
+    if (!origin || !userID || !fileRef.current || busy || disabled || downloading.current) return;
     const owner = output;
     if (
       !owner ||
       owner.id !== origin.id ||
       owner.version !== origin.version ||
       owner.user !== userID ||
-      owner.revision !== edit.revision
+      owner.revision !== useEditStore.getState().edit.revision
     ) {
       clear();
       setNote("");
@@ -165,6 +169,7 @@ export default function Export({ saving, disabled }: Props) {
       );
       return;
     }
+    downloading.current = true;
     setMode("download");
     try {
       await checkAccess(origin.id, origin.version, userID);
@@ -193,6 +198,7 @@ export default function Export({ saving, disabled }: Props) {
         await switchErrorHandling(cause, "ダウンロードできませんでした"),
       );
     } finally {
+      downloading.current = false;
       setMode(null);
     }
   };

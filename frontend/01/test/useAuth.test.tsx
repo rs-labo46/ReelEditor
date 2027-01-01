@@ -216,3 +216,22 @@ it("ログイン実行中の再送信を拒否し、完了後は再操作でき�
   expect(api.login).toHaveBeenCalledTimes(2);
   unmount(); client.clear();
 });
+
+it.each(["login", "signUp"] as const)("消費済みの認証Mutationは資格情報を再送できない: %s", async (method) => {
+  vi.clearAllMocks();
+  const { wrapper, client } = createWrapper();
+  const { result, unmount } = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(result.current.checking).toBe(false));
+  try {
+    await act(async () => {
+      const input = { name: "demo", email: "demo@example.com", password: "password123" };
+      expect(await result.current[method](input)).toBe(true);
+    });
+    const mutation = client.getMutationCache().getAll()[0];
+    expect(mutation.state.variables).toBeUndefined();
+    await act(async () => {
+      await expect(mutation.execute(undefined)).rejects.toThrow(method === "login" ? "ログイン情報がありません" : "登録情報がありません");
+    });
+    expect(api[method]).toHaveBeenCalledOnce();
+  } finally { unmount(); client.clear(); }
+});

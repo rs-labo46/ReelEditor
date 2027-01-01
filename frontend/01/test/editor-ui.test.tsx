@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -604,4 +605,177 @@ it("縦方向の移動だけではドラッグの入れ替えを開始しない"
   expect(handle.closest<HTMLElement>("[data-clip-index]")?.style.transform).toBe("");
   fireEvent.pointerUp(handle, { pointerId: 1, clientX: 204, clientY: 100 });
   expect(apply).not.toHaveBeenCalled();
+});
+
+it.each(["canvas", "dimensions"]) ("サムネイル生成に必要な%sが利用できなくても編集できる", async kind => {
+  const load = vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
+    if (this.hasAttribute("src")) queueMicrotask(() => this.dispatchEvent(new Event("loadeddata")));
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(10);
+  vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement) {
+    queueMicrotask(() => this.dispatchEvent(new Event("seeked")));
+  });
+  const drawImage = vi.fn();
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(kind === "canvas" ? null : { drawImage } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(0);
+  const apply = vi.fn();
+  const ui = render(<Timeline edit={exampleEdit()} selected="c1" positionUs={0} blocked={false} apply={apply} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(4));
+  expect(context).toHaveBeenCalledTimes(2);
+  expect(drawImage).not.toHaveBeenCalled();
+  expect(ui.container.querySelectorAll(".studio-clip-frame img")).toHaveLength(0);
+  fireEvent.keyDown(screen.getByRole("button", { name: "場面1をドラッグして並べ替え" }), { key: "ArrowRight" });
+  expect(apply).toHaveBeenCalledOnce();
+});
+
+it.each([[-20, 82], [470, 118]])("ドラッグで画面端に到達したらスクロールする: %s", (x, expected) => {
+  const apply = vi.fn();
+  const ui = render(<Timeline edit={exampleEdit()} selected="c1" positionUs={0} blocked={false} apply={apply} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  const view = ui.container.querySelector<HTMLElement>(".studio-timeline-scroll")!;
+  view.scrollLeft = 100;
+  const handle = screen.getByRole("button", { name: "場面1をドラッグして並べ替え" });
+  fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 20 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: x, clientY: 20 });
+  expect(view.scrollLeft).toBe(expected);
+  fireEvent.pointerCancel(handle, { pointerId: 1 });
+  expect(apply).not.toHaveBeenCalled();
+});
+
+it.each([{ isPrimary: false, button: 0 }, { isPrimary: true, button: 2 }])("主ポインターの左ボタン以外では並べ替えない: %#", pointer => {
+  const apply = vi.fn();
+  render(<Timeline edit={exampleEdit()} selected="c1" positionUs={0} blocked={false} apply={apply} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  const handle = screen.getByRole("button", { name: "場面1をドラッグして並べ替え" });
+  fireEvent.pointerDown(handle, { pointerId: 1, ...pointer, clientX: 200, clientY: 20 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 300, clientY: 20 });
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 300, clientY: 20 });
+  expect(apply).not.toHaveBeenCalled();
+  expect(handle.closest<HTMLElement>("[data-clip-index]")?.style.transform).toBe("");
+});
+
+it("素材が欠けている場合は不完全なタイムラインの並べ替えを拒否する", () => {
+  const e = exampleEdit(); e.clips[0].sourceId = "missing";
+  const apply = vi.fn();
+  render(<Timeline edit={e} selected="c2" positionUs={0} blocked={false} apply={apply} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  const handle = screen.getByRole("button", { name: "場面2をドラッグして並べ替え" });
+  fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 300, clientY: 20 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 100, clientY: 20 });
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 100, clientY: 20 });
+  expect(apply).not.toHaveBeenCalled();
+});
+
+it("1フレーム未満の場面には映像が出ない可能性を通知する", () => {
+  const e = exampleEdit(); e.clips[0].endUs = 10_000;
+  render(<Timeline edit={e} selected="c1" positionUs={0} blocked={false} apply={vi.fn()} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  expect(screen.getByText("1フレームより短い場面は映像が出ない場合があります。")).toBeTruthy();
+});
+
+it("同じ編集ツールを再度押すと設定を閉じる", () => {
+  render(<Editor edit={exampleEdit()} apply={vi.fn()} files={vi.fn()} blocked={false} isSaved={false} />);
+  const tool = screen.getByRole("button", { name: "画面位置" });
+  fireEvent.click(tool);
+  expect(screen.getByRole("region", { name: "画面位置設定" })).toBeTruthy();
+  fireEvent.click(tool);
+  expect(screen.queryByRole("region", { name: "画面位置設定" })).toBeNull();
+});
+
+it("ファイル選択欄のFileListがnullなら動画を追加しない", () => {
+  const files = vi.fn();
+  render(<Editor edit={exampleEdit()} apply={vi.fn()} files={files} blocked={false} isSaved={false} />);
+  const input = screen.getByLabelText("端末から動画を選択") as HTMLInputElement;
+  fireEvent.change(input, { target: { files: null } });
+  expect(files).not.toHaveBeenCalled();
+  expect(input.value).toBe("");
+});
+
+it("再生位置が表示範囲内にある間はタイムラインをスクロールしない", () => {
+  const edit = exampleEdit();
+  const props = { edit, selected: "c1", blocked: false, apply: vi.fn(), onSelect: vi.fn(), onSeek: vi.fn(), onOpenTool: vi.fn(), openTool: null };
+  const ui = render(<Timeline {...props} positionUs={0} />);
+  const view = ui.container.querySelector<HTMLElement>(".studio-timeline-scroll")!;
+  Object.defineProperty(view, "clientWidth", { configurable: true, value: 500 });
+  view.scrollLeft = 20;
+  ui.rerender(<Timeline {...props} positionUs={2_000_000} />);
+  expect(view.scrollLeft).toBe(20);
+});
+
+it("並べ替え中に再生位置が進んでもカーソル追従スクロールを行わない", () => {
+  const edit = exampleEdit();
+  const props = { edit, selected: "c1", blocked: false, apply: vi.fn(), onSelect: vi.fn(), onSeek: vi.fn(), onOpenTool: vi.fn(), openTool: null };
+  const ui = render(<Timeline {...props} positionUs={0} />);
+  const view = ui.container.querySelector<HTMLElement>(".studio-timeline-scroll")!;
+  Object.defineProperty(view, "clientWidth", { configurable: true, value: 100 });
+  const handle = screen.getByRole("button", { name: "場面1をドラッグして並べ替え" });
+  fireEvent.pointerDown(handle, { pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 20 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 225, clientY: 20 });
+  const left = view.scrollLeft;
+  ui.rerender(<Timeline {...props} positionUs={8_000_000} />);
+  expect(view.scrollLeft).toBe(left);
+  fireEvent.pointerCancel(handle, { pointerId: 1 });
+  expect(props.apply).not.toHaveBeenCalled();
+});
+
+
+it("取得位置が現在のフレームに近ければ不要なシークをせずサムネイルを表示する", async () => {
+  const e = exampleEdit();
+  e.clips = [{ ...e.clips[0], endUs: 33_334 }];
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
+    if (this.hasAttribute("src")) queueMicrotask(() => this.dispatchEvent(new Event("loadeddata")));
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockReturnValue(0);
+  const seek = vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set");
+  vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(10);
+  vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(720);
+  vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(1280);
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,AAAA");
+  const ui = render(<Timeline edit={e} selected="c1" positionUs={0} blocked={false} apply={vi.fn()} onSelect={vi.fn()} onSeek={vi.fn()} onOpenTool={vi.fn()} openTool={null} />);
+  await waitFor(() => expect(ui.container.querySelectorAll(".studio-clip-frame img")).toHaveLength(1));
+  expect(seek).not.toHaveBeenCalled();
+  expect(drawImage).toHaveBeenCalledOnce();
+});
+
+
+it("最後のシーク通知と素材切替が競合しても旧サムネイルを表示しない", async () => {
+  const old = exampleEdit();
+  old.clips = [{ ...old.clips[0], endUs: 1_000_000 }];
+  const next = { ...old, sources: [{ ...old.sources[0], url: "blob:next" }], revision: 2 };
+  const seeks: HTMLMediaElement[] = [];
+  const positions = new WeakMap<HTMLMediaElement, number>();
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
+    if (this.hasAttribute("src")) queueMicrotask(() => this.dispatchEvent(new Event("loadeddata")));
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(function (this: HTMLMediaElement) { return positions.get(this) ?? 0; });
+  vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value: number) {
+    positions.set(this, value);
+    seeks.push(this);
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(10);
+  vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(720);
+  vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(1280);
+  let frame = "";
+  const drawImage = vi.fn((video: HTMLVideoElement) => {
+    frame = video.getAttribute("src") === "blob:next" ? "data:image/jpeg;base64,QkJC" : "data:image/jpeg;base64,QUFB";
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(() => frame);
+  const props = { selected: "c1", positionUs: 0, blocked: false, apply: vi.fn(), onSelect: vi.fn(), onSeek: vi.fn(), onOpenTool: vi.fn(), openTool: null };
+  const ui = render(<Timeline {...props} edit={old} />);
+  await waitFor(() => expect(seeks).toHaveLength(1));
+  await act(async () => { seeks[0].dispatchEvent(new Event("seeked")); });
+  await waitFor(() => expect(seeks).toHaveLength(2));
+  // 旧動画の最後のシークが完了し、その非同期処理が再開する前に編集素材が切り替わる。
+  seeks[1].dispatchEvent(new Event("seeked"));
+  ui.rerender(<Timeline {...props} edit={next} />);
+  await waitFor(() => expect(seeks).toHaveLength(3));
+  expect(seeks[0].hasAttribute("src")).toBe(false);
+  expect(ui.container.querySelectorAll(".studio-clip-frame img")).toHaveLength(0);
+  await act(async () => { seeks[2].dispatchEvent(new Event("seeked")); });
+  await waitFor(() => expect(seeks).toHaveLength(4));
+  await act(async () => { seeks[3].dispatchEvent(new Event("seeked")); });
+  await waitFor(() => expect(ui.container.querySelectorAll(".studio-clip-frame img")).toHaveLength(2));
+  expect(Array.from(ui.container.querySelectorAll(".studio-clip-frame img"), img => img.getAttribute("src"))).toEqual([
+    "data:image/jpeg;base64,QkJC", "data:image/jpeg;base64,QkJC",
+  ]);
+  expect(seeks[2].hasAttribute("src")).toBe(false);
 });

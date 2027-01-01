@@ -26,13 +26,14 @@ export default function Auth({
     const email = String(data.get("email") ?? "");
     const password = String(data.get("password") ?? "");
 
-    const done = signup
-      ? await onSignup({
+    const request = signup
+      ? onSignup({
           name: String(data.get("name") ?? ""),
           email,
           password,
         })
-      : await onLogin({ email, password });
+      : onLogin({ email, password });
+    const done = await request;
     if (done) onSuccess();
   }
   return (
@@ -109,14 +110,20 @@ export default function Auth({
         {signup ? (
           <>
             すでにアカウントをお持ちですか？{" "}
-            <Link to="/login" state={saveRequested ? { saveRequested: true } : undefined}>
+            <Link
+              to="/login"
+              state={saveRequested ? { saveRequested: true } : undefined}
+            >
               ログイン
             </Link>
           </>
         ) : (
           <>
             初めての方は{" "}
-            <Link to="/signup" state={saveRequested ? { saveRequested: true } : undefined}>
+            <Link
+              to="/signup"
+              state={saveRequested ? { saveRequested: true } : undefined}
+            >
               会員登録
             </Link>
           </>

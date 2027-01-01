@@ -68,11 +68,11 @@ export async function render(
       data.length > 75_000_000
     )
       throw new Error("完成したファイルの容量が正しくありません");
-    const probed = await probe(ff, "output.mp4"),
-      m = readProbe(probed, data.length);
+    const probed = await probe(ff, "output.mp4");
     const raw = record(probed).streams;
     if (!Array.isArray(raw))
       throw new Error("完成した動画の情報を取得できません");
+    const m = readProbe(probed, data.length);
     const streams: unknown[] = raw;
     const rows = streams.map(record),
       v = rows.find((x) => x.codec_type === "video"),

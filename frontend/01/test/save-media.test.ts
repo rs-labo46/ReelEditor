@@ -201,3 +201,47 @@ it("同一オリジンの開発用ストレージでは保存済み動画を取�
   await expect(savedFile(a, "1", ready, localOrigin, signal())).resolves.toMatchObject({ size: 4 });
   expect(fetchMock).toHaveBeenCalledExactlyOnceWith(new URL(url), expect.objectContaining({ credentials: "omit", redirect: "error" }));
 });
+
+it("送信済みで検査完了の予約は有効なPUTリンクが残っていても再送しない", async () => {
+  const a = api();
+  a.reserve.mockResolvedValue({ source: { ...ready, state: "reserved" }, upload: upload() });
+  a.complete.mockResolvedValueOnce(ready);
+  const s = signal();
+  await saveEdit(a, edit(), d, origin, new Map(), s, vi.fn());
+  expect(a.complete).toHaveBeenCalledOnce();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(a.save).toHaveBeenCalledExactlyOnceWith("1", "3", [clip], s);
+});
+
+it("音声なしで音声レイアウトがnullなら空文字として復元する", async () => {
+  const a = api();
+  const loaded = await loadEdit(a, { ...d, sources: [{ ...ready, audio_layout: null }] }, origin, signal());
+  try {
+    expect(loaded.sources[0].info).toMatchObject({ hasAudio: false, audioLayout: "", audioCodec: null });
+    expect(loaded.clips[0].sourceId).toBe("db:2");
+  } finally { for (const source of loaded.sources) URL.revokeObjectURL(source.url); }
+});
+
+it("受信容量超過時にストリームのキャンセルまで失敗しても容量エラーを維持する", async () => {
+  const cancel = vi.fn(() => Promise.reject(new Error("cancel failed")));
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new Uint8Array(5)); },
+    cancel,
+  });
+  fetchMock.mockResolvedValueOnce(new Response(stream));
+  await expect(savedFile(api(), "1", ready, origin, signal())).rejects.toThrow("容量が一致しません");
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(stream.locked).toBe(false);
+});
+
+
+it("素材の確認結果に有効なIDがなければ編集保存を送信しない", async () => {
+  const a = api();
+  // API境界の異常に対しても空のsource_idを送らないことを確認する。
+  a.reserve.mockResolvedValueOnce({ source: { ...ready, id: "" }, upload: null });
+  await expect(saveEdit(a, edit(), d, origin, new Map(), signal(), vi.fn()))
+    .rejects.toThrow("場面の元動画を確認できません");
+  expect(a.reserve).toHaveBeenCalledOnce();
+  expect(a.save).not.toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalled();
+});

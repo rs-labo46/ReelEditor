@@ -112,3 +112,15 @@ it("退会受付と同時に別利用者へ切り替わった場合は新利用�
   expect(client.getQueryData(["projects", "2"])).toEqual(["new"]);
   expect(useStore.getState().user?.id).toBe("2"); expect(onComplete).not.toHaveBeenCalled();
 });
+
+it("消費済みの退会Mutationはパスワードを再送できない", async () => {
+  vi.mocked(retire).mockRejectedValueOnce(new Error("通信失敗"));
+  const { result, client, onComplete } = setup();
+  await act(async () => { expect(await result.current.submit("password123")).toBe(false); });
+  const mutation = client.getMutationCache().getAll()[0];
+  expect(mutation.state.variables).toBeUndefined();
+  await act(async () => { await expect(mutation.execute(undefined)).rejects.toThrow("退会情報がありません"); });
+  expect(retire).toHaveBeenCalledOnce();
+  expect(useStore.getState().user?.id).toBe("1");
+  expect(onComplete).not.toHaveBeenCalled();
+});
