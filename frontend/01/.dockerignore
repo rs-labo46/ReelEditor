@@ -1,6 +1,32 @@
-node_modules
-dist
-.git
-.env
-.env.*
-*.log
+# Git
+**/.git
+
+# Environment variables and secrets
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.local
+
+# Node.js
+**/node_modules
+**/dist
+**/dist-ssr
+
+# Coverage
+**/coverage
+**/coverage-final.json
+**/coverage-summary.json
+
+# Logs
+**/logs
+**/*.log
+
+# Editor and OS
+**/.DS_Store
+**/.vscode
+**/.idea
+
+# Archives
+**/*.zip
+**/*.bundle

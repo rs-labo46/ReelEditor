@@ -1,0 +1,35 @@
+# Git
+**/.git
+
+# Environment variables and secrets
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+
+# Coverage
+**/coverage
+**/coverage.out
+**/coverage.html
+**/coverage.txt
+**/coverage-final.json
+**/coverage-summary.json
+
+# Go binaries
+reeleditor
+api
+migrate-bin
+**/*.test
+
+# Logs
+**/logs
+**/*.log
+
+# Editor and OS
+**/.DS_Store
+**/.vscode
+**/.idea
+
+# Archives
+**/*.zip
+**/*.bundle
