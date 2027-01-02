@@ -51,6 +51,7 @@ func migrationDSN(t *testing.T) string {
 func migrationEnv(t *testing.T, dsn string) {
 	t.Helper()
 	t.Setenv("APP_ENV", "development")
+	t.Setenv("PORT", "8080")
 	t.Setenv("FE_URL", "http://localhost:3000")
 	t.Setenv("JWT_SECRET", strings.Repeat("j", 32))
 	t.Setenv("REFRESH_HASH_KEY", strings.Repeat("r", 32))

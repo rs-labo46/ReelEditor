@@ -4,11 +4,13 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"strconv"
 )
 
 type Config struct {
 	Origin      string
 	Production  bool
+	Port        string
 	JWTKey      []byte
 	RefreshKey  []byte
 	RateKey     []byte
@@ -21,6 +23,7 @@ func LoadConfig() Config {
 	c := Config{
 		Origin:      os.Getenv("FE_URL"),
 		Production:  os.Getenv("APP_ENV") == "production",
+		Port:        os.Getenv("PORT"),
 		JWTKey:      []byte(os.Getenv("JWT_SECRET")),
 		RefreshKey:  []byte(os.Getenv("REFRESH_HASH_KEY")),
 		RateKey:     []byte(os.Getenv("RATE_HASH_KEY")),
@@ -30,6 +33,20 @@ func LoadConfig() Config {
 	// 実行環境を検証する。
 	if !c.Production && os.Getenv("APP_ENV") != "development" {
 		log.Fatal("APP_ENV を確認してください")
+	}
+
+	// 開発環境ではPORT未設定時に8080を使用する。
+	if c.Port == "" && !c.Production {
+		c.Port = "8080"
+	}
+
+	// HTTPサーバーのポート番号を検証する。
+	port, err := strconv.Atoi(c.Port)
+	if err != nil ||
+		port < 1 ||
+		port > 65535 ||
+		strconv.Itoa(port) != c.Port {
+		log.Fatal("PORT を確認してください")
 	}
 
 	// フロントエンドのOriginを検証する。

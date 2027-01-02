@@ -29,7 +29,7 @@ func main() {
 	c := config.LoadConfig()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, c, ":8080"); err != nil {
+	if err := run(ctx, c, ":"+c.Port); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -52,7 +52,7 @@ func run(ctx context.Context, c config.Config, addr string) error {
 	e.Server.IdleTimeout = 60 * time.Second
 	e.Server.MaxHeaderBytes = 32 << 10
 
-	// 起動に失敗した場合もDBを閉じる。固定ポートはmainで指定する。
+	// 起動に失敗した場合もDBを閉じる。
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
